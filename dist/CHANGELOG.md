@@ -1,5 +1,14 @@
 # JavaScript dashboard upgrade
 
+## Signal-first visual upgrade
+
+- Made the chart the focal point with a larger dark plotting surface and a data-driven anomaly annotation.
+- Moved analysis actions into the page heading and simplified the filter row.
+- Gave the quality summary a larger progress ring and increased the summary measurements.
+- Expanded the findings queue, distinguished high-priority findings, and restored event durations in the list.
+- Preserved the sidebar, teal identity, detector, CSV workflow, and review actions.
+- Versioned the CSS and UI script URLs so returning browsers fetch the new design.
+
 ## Focused UI polish
 
 - Preserved the sidebar, teal palette, overview cards, signal/review split, and existing workflows.

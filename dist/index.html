@@ -7,9 +7,9 @@
   <meta name="theme-color" content="#087f73">
   <title>Weather Anomaly Detector</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23087f73'/%3E%3Cpath d='M11 35h10l6-15 9 27 6-17 4 5h7' fill='none' stroke='white' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./styles.css?v=5">
   <script src="./detector.js" defer></script>
-  <script src="./app.js" defer></script>
+  <script src="./app.js?v=5" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to dashboard</a>
@@ -44,13 +44,13 @@
     </nav>
     <div class="sidebar-bottom"><button id="settingsButton" class="settings-nav" aria-label="Detection rules" title="Detection rules"><svg><use href="#i-sliders"/></svg><span>Detection rules</span><svg class="settings-arrow"><use href="#i-chevron"/></svg></button><div class="source-card"><div><span class="source-dot"></span><strong id="sourceBadge">Demo data</strong></div><p id="sidebarNetwork">6 stations · 3 sensor channels</p><small>Processed on your device</small></div></div>
   </aside>
-  <header class="app-header"><div class="breadcrumb"><span>Workspace</span><svg><use href="#i-chevron"/></svg><strong id="currentSectionLabel">Overview</strong></div><div class="header-right"><span class="local-indicator"><svg><use href="#i-check"/></svg>Browser-based analysis</span><button class="icon-button" id="themeButton" aria-label="Switch to dark theme" title="Switch theme"><svg><use href="#i-moon"/></svg></button></div></header>
+  <header class="app-header"><div class="breadcrumb"><span>Workspace</span><svg><use href="#i-chevron"/></svg><strong id="currentSectionLabel">Overview</strong></div><div class="header-right"><div class="date-stamp" id="dateStamp"></div><button class="icon-button" id="themeButton" aria-label="Switch to dark theme" title="Switch theme"><svg><use href="#i-moon"/></svg></button></div></header>
 
   <main id="main">
-    <div class="page-heading"><div><h1>Network overview</h1><p class="subtitle">Review sensor quality across your station network.</p></div><div class="date-stamp" id="dateStamp"></div></div>
+    <div class="page-heading"><div><h1>Network overview</h1><p class="subtitle">Review sensor quality across your station network.</p></div><div class="toolbar-actions"><button class="secondary-button" id="importButton"><svg><use href="#i-upload"/></svg>Import CSV</button><button class="secondary-button" id="exportButton"><svg><use href="#i-download"/></svg>Export report</button><button class="primary-button" id="scanButton"><svg><use href="#i-refresh"/></svg><span>Run analysis</span></button></div></div>
     <div class="workspace-toolbar">
       <div class="toolbar-filters"><label>Station<select id="stationSelect" aria-label="Select station"></select></label><label>Analysis window<select id="timeRange"><option value="24">Last 24 hours</option><option value="48">Last 48 hours</option><option value="6">Last 6 hours</option></select></label></div>
-      <div class="toolbar-actions"><button class="secondary-button" id="importButton"><svg><use href="#i-upload"/></svg>Import CSV</button><button class="secondary-button" id="exportButton"><svg><use href="#i-download"/></svg>Export report</button><button class="primary-button" id="scanButton"><svg><use href="#i-refresh"/></svg><span>Run analysis</span></button></div>
+      <p class="window-context" id="windowContext"></p>
     </div>
 
     <section class="summary" aria-label="Network summary">
@@ -64,13 +64,13 @@
       <article class="panel signal-panel" id="signalPanel">
         <div class="panel-heading"><div><h2>Sensor signals</h2><p id="chartStation">Loading station</p></div><span class="subtle-pill" id="intervalBadge">10-min intervals</span></div>
         <div class="chart-controls"><div class="metric-tabs" aria-label="Weather metric"><button data-metric="temperature" class="active" aria-pressed="true"><svg><use href="#i-temp"/></svg>Temperature</button><button data-metric="humidity" aria-pressed="false"><svg><use href="#i-drop"/></svg>Humidity</button><button data-metric="wind" aria-pressed="false"><svg><use href="#i-wind"/></svg>Wind</button></div><label class="compare-control"><input type="checkbox" id="compareToggle">Compare peers</label></div>
-        <div class="reading-strip"><div><span id="metricName">Temperature</span><strong id="metricValue">—</strong></div><div><span>Window average</span><b id="metricAverage">—</b></div><div><span>Flagged readings</span><b class="orange" id="flaggedReadings">—</b></div></div>
+        <div class="reading-strip"><div class="latest-measurement"><span id="metricName">Temperature</span><strong id="metricValue">—</strong></div><div><span>Window average</span><b id="metricAverage">—</b></div><div><span>Flagged readings</span><b class="orange" id="flaggedReadings">—</b></div></div>
         <div class="chart-wrap"><svg id="chart" viewBox="0 0 900 290" role="img" aria-label="Weather sensor chart"></svg><div class="chart-tooltip" id="chartTooltip" hidden></div></div>
         <div class="chart-bottom"><div class="legend"><span><i class="observed-key"></i>Observed</span><span><i class="expected-key"></i>Expected band</span><span><i class="anomaly-key"></i>Flagged</span><span id="peerLegend" hidden><i class="peer-key"></i>Peer median</span></div><span id="chartRange"></span></div>
       </article>
 
       <article class="panel findings-panel" id="findingsSection">
-        <div class="panel-heading"><div><h2>Findings <span class="count-badge" id="findingsCount">0</span></h2><p>Sensor flags, ranked by priority</p></div><svg class="panel-icon"><use href="#i-alert"/></svg></div>
+        <div class="panel-heading"><div><h2>Findings <span class="count-badge" id="findingsCount">0</span></h2><p>Sensor flags, ranked by priority</p></div><span class="priority-total" id="priorityTotal"></span></div>
         <div class="findings-filters"><select id="severityFilter" aria-label="Filter by severity"><option value="all">All severities</option><option value="high">High priority</option><option value="medium">Medium priority</option></select><select id="statusFilter" aria-label="Filter by review status"><option value="open">Open</option><option value="all">All statuses</option><option value="acknowledged">Acknowledged</option><option value="resolved">Resolved</option></select></div>
         <div id="alerts" class="alerts"></div>
         <div class="panel-foot"><span id="queueSummary"></span><span class="hint">Scores are statistical, not probabilities.</span></div>
