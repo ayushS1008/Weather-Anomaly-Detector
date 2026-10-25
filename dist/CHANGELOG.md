@@ -1,0 +1,29 @@
+# JavaScript dashboard upgrade
+
+## Analysis and data
+
+- Replaced fixed anomaly cards with findings calculated from sensor readings.
+- Added robust median/MAD scoring, physical range checks, time-aware rate checks, flatlines, and missing data detection.
+- Grouped consecutive flags into explainable incidents with recommended checks.
+- Added six-station demo data, 6/24/48-hour windows, and three sensitivity levels.
+- Calculated network counts, flagged readings, and data quality from the active dataset.
+- Added local CSV import with validation, sample download, and findings report export.
+
+## Review workflow
+
+- Added severity and status filters, searchable station health, and station navigation.
+- Added finding-detail dialogs, acknowledgement, resolution, and reopening.
+- Saved review actions by dataset and incident, plus theme and sensitivity preferences.
+
+## Interface
+
+- Refreshed the dashboard around a compact overview, signal explorer, review queue, and station table.
+- Added expected-range bands, missing-data gaps, peer median overlay, hover inspection, and keyboard chart navigation.
+- Added responsive layouts, dark mode, native accessible dialogs, visible focus, and empty/error states.
+- Clearly labeled demo telemetry and the limits of statistical detection.
+
+## Source compatibility
+
+- Retained `makeSeries()`, `drawChart()`, `renderAlerts()`, `renderStations()`, and `showToast()`.
+- Kept a dependency-free HTML/CSS/JavaScript project; added `detector.js` for reusable detection logic.
+- Left the separate Streamlit application unchanged.

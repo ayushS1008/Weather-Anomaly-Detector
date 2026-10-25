@@ -1,125 +1,265 @@
-const metrics = {
-  temp: { label: "Air temperature", unit: "°C", base: 27, variance: 3.1, color: "#5ed3d1", anomaly: 4.8 },
-  humidity: { label: "Relative humidity", unit: "%", base: 66, variance: 8, color: "#b9f34b", anomaly: -15 },
-  wind: { label: "Wind speed", unit: "m/s", base: 5.2, variance: 2.5, color: "#ffbd58", anomaly: 8.5 }
+/* UI controller. The original public function names are retained. */
+'use strict';
+const Engine = WeatherEngine;
+const metricConfig = Engine.METRICS;
+const $ = selector => document.querySelector(selector);
+const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+const icon = name => `<svg aria-hidden="true"><use href="#i-${name}"/></svg>`;
+const formatTime = timestamp => new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const formatDate = timestamp => new Date(timestamp).toLocaleDateString([], { day: 'numeric', month: 'short' });
+const formatNumber = value => new Intl.NumberFormat().format(value);
+let storageAvailable = true;
+function readSaved(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { storageAvailable = false; return fallback; } }
+function save(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch { storageAvailable = false; } }
+const stored = readSaved('wad:settings:v2', {});
+const settings = { sensitivity: Object.hasOwn(Engine.THRESHOLDS, stored.sensitivity) ? stored.sensitivity : 'balanced', theme: stored.theme === 'dark' ? 'dark' : 'light' };
+let dataset = Engine.makeDemo();
+let analysis;
+let anomalies = [];
+let stations = dataset.stations;
+let selectedStation = stations[0].id;
+let activeMetric = 'temperature';
+let selectedEventId = null;
+let pendingImport = null;
+let currentPoints = [];
+let selectedChartIndex = null;
+let reviewState = readSaved('wad:reviews:v2', {});
+if (!reviewState || typeof reviewState !== 'object' || Array.isArray(reviewState)) reviewState = {};
+const reviewStatus = event => ['acknowledged', 'resolved'].includes(reviewState[event.id]?.status) ? reviewState[event.id].status : 'open';
+const duration = event => {
+  const minutes = Math.round((event.end - event.start) / 60000);
+  return minutes ? `${minutes} min` : '1 reading';
 };
-
-const events = [
-  { id: 1, level: "critical", symbol: "!", title: "Temperature step change", station: "AWS-042 · Pune East", time: "09:31 IST", score: 98, detail: "+4.8°C in 8 minutes", recommendation: "Inspect radiation shield airflow and compare the probe with a calibrated reference.", evidence: [["Temporal deviation", 98], ["Neighbour disagreement", 91], ["Rate-of-change breach", 96]] },
-  { id: 2, level: "warning", symbol: "~", title: "Humidity sensor drift", station: "AWS-017 · Nashik Ridge", time: "08:54 IST", score: 86, detail: "−6.2% against cohort", recommendation: "Check the humidity element for contamination and review its last field calibration.", evidence: [["Trend divergence", 88], ["Cross-sensor mismatch", 79], ["Persistence", 92]] },
-  { id: 3, level: "warning", symbol: "↯", title: "Wind data intermittency", station: "AWS-108 · Satara Valley", time: "08:17 IST", score: 77, detail: "11 packets missing", recommendation: "Inspect the anemometer cable and confirm logger power stability during gusts.", evidence: [["Missingness burst", 93], ["Packet timing", 81], ["Physical consistency", 58]] }
-];
-
-const stations = [
-  ["AWS-042", "Pune East", "Review", "review", 82, "12 sec"],
-  ["AWS-017", "Nashik Ridge", "Review", "review", 88, "21 sec"],
-  ["AWS-063", "Mumbai Coast", "Healthy", "", 99, "8 sec"],
-  ["AWS-108", "Satara Valley", "Review", "review", 91, "34 sec"],
-  ["AWS-025", "Kolhapur North", "Healthy", "", 98, "11 sec"]
-];
-
-let activeMetric = "temp";
-let selectedEvent = 1;
-let acknowledged = new Set();
-
-function seededNoise(i, salt = 0) {
-  const x = Math.sin(i * 12.9898 + salt * 78.233) * 43758.5453;
-  return (x - Math.floor(x)) - 0.5;
+function applyTheme() {
+  document.body.classList.toggle('dark', settings.theme === 'dark');
+  $('#themeButton').setAttribute('aria-label', `Switch to ${settings.theme === 'dark' ? 'light' : 'dark'} theme`);
+}
+function fillStations() {
+  $('#stationSelect').innerHTML = stations.map(s => `<option value="${esc(s.id)}">${esc(s.id)} · ${esc(s.name)}</option>`).join('');
+  $('#stationSelect').value = selectedStation;
 }
 
-function makeSeries(metric, count = 48) {
-  const m = metrics[metric];
-  return Array.from({ length: count }, (_, i) => {
-    const dayWave = Math.sin((i / count) * Math.PI * 2 - 1.7);
-    const secondary = Math.sin((i / count) * Math.PI * 6) * 0.22;
-    let value = m.base + (dayWave + secondary) * m.variance + seededNoise(i, metric.length) * m.variance * 0.3;
-    if (i === 31 || i === 32) value += m.anomaly;
-    if (metric === "wind" && i === 20) value += m.anomaly * .65;
-    return value;
-  });
+function makeSeries(metric, count) {
+  const readings = (analysis?.series[selectedStation]?.[metric] || []).map(p => p.value);
+  return count ? readings.slice(-count) : readings;
 }
-
+function runAnalysis(notify = false) {
+  analysis = Engine.analyzeDataset(dataset, { hours: Number($('#timeRange').value), sensitivity: settings.sensitivity });
+  anomalies = analysis.events;
+  renderSummary(); drawChart(activeMetric); renderAlerts(); renderStations();
+  $('#lastScan').textContent = `Analyzed ${formatTime(Date.now())} · ${settings.sensitivity}`;
+  if (notify) showToast(`Analysis complete · ${anomalies.length} findings across ${stations.length} stations`);
+}
+function renderSummary() {
+  const open = anomalies.filter(e => reviewStatus(e) !== 'resolved');
+  const high = open.filter(e => e.severity === 'high').length;
+  const affected = new Set(open.map(e => e.stationId));
+  const quality = analysis.total ? (analysis.total - analysis.flagged) / analysis.total * 100 : 0;
+  $('#stationCount').textContent = String(stations.length).padStart(2, '0');
+  const noData = analysis.stations.filter(s => !s.total).length;
+  $('#stationSummary').textContent = `${stations.length - affected.size - noData} clear · ${affected.size} need review${noData ? ` · ${noData} no data` : ''}`;
+  $('#anomalyCount').textContent = String(open.length).padStart(2, '0');
+  $('#anomalySummary').textContent = `${high} high priority · ${open.length - high} medium`;
+  $('#qualityValue').textContent = `${quality.toFixed(1)}%`;
+  $('#qualityTrack').style.width = `${quality}%`;
+  $('#readingCount').textContent = formatNumber(analysis.total);
+  $('#readingSummary').textContent = `${formatNumber(analysis.total - analysis.valid)} missing · ${$('#timeRange').value}-hour window`;
+  $('#sourceBadge').textContent = dataset.source === 'demo' ? 'Demo data' : 'Imported CSV';
+  $('#dataNote').textContent = `${dataset.source === 'demo' ? 'Simulated telemetry' : 'Imported telemetry · session only'} · Statistical quality checks · Not a trained forecast model`;
+  $('#resetDemo').hidden = dataset.source === 'demo';
+  $('#dateStamp').innerHTML = `<strong>${esc(new Date(analysis.end).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }))}</strong>Data through ${formatTime(analysis.end)} · local time`;
+}
+function pathSegments(points, valueFn, x, y) {
+  let open = false;
+  return points.map((p, i) => {
+    const value = valueFn(p, i);
+    if (!Number.isFinite(value)) { open = false; return ''; }
+    const prefix = open ? 'L' : 'M'; open = true;
+    return `${prefix}${x(p.timestamp).toFixed(2)},${y(value).toFixed(2)}`;
+  }).join(' ');
+}
 function drawChart(metric = activeMetric) {
-  const svg = document.getElementById("signalChart");
-  const m = metrics[metric];
-  const data = makeSeries(metric);
-  const pad = { x: 46, y: 24, right: 20, bottom: 30 };
-  const W = 900, H = 300, innerW = W - pad.x - pad.right, innerH = H - pad.y - pad.bottom;
-  const min = Math.min(...data) - m.variance * .7, max = Math.max(...data) + m.variance * .6;
-  const x = i => pad.x + (i / (data.length - 1)) * innerW;
-  const y = v => pad.y + ((max - v) / (max - min)) * innerH;
-  const expected = data.map((_, i) => m.base + Math.sin((i / data.length) * Math.PI * 2 - 1.7) * m.variance);
-  const upper = expected.map(v => v + m.variance * .62), lower = expected.map(v => v - m.variance * .62);
-  const line = arr => arr.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
-  const area = `${line(upper)} ${lower.map((v, i) => `L${x(lower.length - 1 - i).toFixed(1)},${y(lower[lower.length - 1 - i]).toFixed(1)}`).join(" ")} Z`;
+  activeMetric = metric;
+  const config = metricConfig[metric];
+  const station = stations.find(s => s.id === selectedStation);
+  const points = analysis.series[selectedStation]?.[metric] || [];
+  currentPoints = points;
+  selectedChartIndex = null;
+  $('#chartTooltip').hidden = true;
+  const svg = $('#chart');
+  const values = makeSeries(metric).filter(Number.isFinite);
+  const latest = points.at(-1)?.value;
+  $('#metricName').textContent = config.label;
+  $('#metricValue').textContent = Number.isFinite(latest) ? `${latest.toFixed(1)}${config.unit}` : 'No reading';
+  $('#metricAverage').textContent = values.length ? `${(values.reduce((a, b) => a + b, 0) / values.length).toFixed(1)}${config.unit}` : '—';
+  $('#flaggedReadings').textContent = points.filter(p => p.type).length;
+  $('#chartStation').textContent = `${station.id} · ${station.name}`;
+  $('#intervalBadge').textContent = `${Math.round(Engine.median(station.readings.slice(1).map((p, i) => (p.timestamp - station.readings[i].timestamp) / 60000)) || 10)}-min median interval`;
+  const compare = $('#compareToggle').checked;
+  const peers = stations.filter(s => s.id !== selectedStation);
+  $('#peerLegend').hidden = !compare;
+  if (!points.length) {
+    svg.innerHTML = '<text x="450" y="145" text-anchor="middle">No readings in this analysis window.</text>';
+    $('#chartRange').textContent = ''; return;
+  }
+  const peerMaps = peers.map(s => new Map(analysis.series[s.id][metric].map(p => [p.timestamp, p.value])));
+  const peerValues = points.map(p => Engine.median(peerMaps.map(map => map.get(p.timestamp)).filter(Number.isFinite)));
+  const extents = points.flatMap(p => [p.value, p.low, p.high]).filter(Number.isFinite).concat(compare ? peerValues.filter(Number.isFinite) : []);
+  const minValue = extents.length ? Math.min(...extents) : 0;
+  const maxValue = extents.length ? Math.max(...extents) : 10;
+  const padding = Math.max((maxValue - minValue) * 0.1, 1);
+  const min = minValue - padding, max = maxValue + padding;
+  const left = 48, right = 17, top = 24, bottom = 34, width = 900, height = 290;
+  const minTime = points[0].timestamp;
+  const maxTime = Math.max(points.at(-1).timestamp, minTime + 1);
+  const x = t => left + (t - minTime) / (maxTime - minTime) * (width - left - right);
+  const y = value => top + (max - value) / (max - min) * (height - top - bottom);
   const grid = Array.from({ length: 5 }, (_, i) => {
-    const gy = pad.y + (i / 4) * innerH;
-    const val = max - (i / 4) * (max - min);
-    return `<line x1="${pad.x}" y1="${gy}" x2="${W-pad.right}" y2="${gy}" stroke="rgba(135,153,167,.13)" stroke-width="1"/><text x="${pad.x-9}" y="${gy+4}" fill="#738693" text-anchor="end" font-size="10" font-family="DM Mono">${val.toFixed(metric==='temp'?0:1)}</text>`;
-  }).join("");
-  const ticks = [0, 8, 16, 24, 32, 40, 47].map((i, idx) => `<text x="${x(i)}" y="${H-7}" fill="#738693" text-anchor="middle" font-size="10" font-family="DM Mono">${["10:00","14:00","18:00","22:00","02:00","06:00","NOW"][idx]}</text>`).join("");
-  const anomalies = [31, 32].map(i => `<g class="point" data-i="${i}" tabindex="0"><circle cx="${x(i)}" cy="${y(data[i])}" r="10" fill="rgba(255,107,95,.14)" stroke="none"/><circle cx="${x(i)}" cy="${y(data[i])}" r="4.5" fill="#ff6b5f" stroke="#101e2c" stroke-width="2"/></g>`).join("");
-  svg.innerHTML = `<defs><linearGradient id="signalFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${m.color}" stop-opacity=".17"/><stop offset="1" stop-color="${m.color}" stop-opacity="0"/></linearGradient></defs>${grid}<path d="${area}" fill="url(#signalFill)" stroke="none"/><path d="${line(upper)}" stroke="${m.color}" opacity=".2" stroke-dasharray="3 5"/><path d="${line(lower)}" stroke="${m.color}" opacity=".2" stroke-dasharray="3 5"/><path d="${line(data)}" stroke="${m.color}" stroke-width="2.2" fill="none"/>${anomalies}${ticks}`;
-  const latest = data[data.length - 1];
-  document.getElementById("metricLabel").textContent = m.label;
-  document.getElementById("metricValue").textContent = `${latest.toFixed(1)}${m.unit}`;
-  svg.setAttribute("aria-label", `${m.label} chart showing an anomaly around 02:00`);
-  svg.querySelectorAll(".point").forEach(point => {
-    const show = e => showTooltip(e, data[Number(point.dataset.i)], m.unit, point);
-    point.addEventListener("mouseenter", show); point.addEventListener("focus", show);
-    point.addEventListener("mouseleave", hideTooltip); point.addEventListener("blur", hideTooltip);
+    const value = max - i / 4 * (max - min); const gy = y(value);
+    return `<line class="grid-line" x1="${left}" y1="${gy}" x2="${width - right}" y2="${gy}"/><text x="${left - 10}" y="${gy + 4}" text-anchor="end">${value.toFixed(metric === 'wind' ? 1 : 0)}</text>`;
+  }).join('');
+  const ticks = Array.from({ length: 6 }, (_, i) => {
+    const time = minTime + (maxTime - minTime) * i / 5;
+    return `<text x="${x(time)}" y="${height - 8}" text-anchor="middle">${formatTime(time)}</text>`;
+  }).join('');
+  // Split expected-band polygons at missing values as well as observed paths.
+  const segments = []; let segment = [];
+  points.forEach(p => {
+    if (p.value === null || p.low === null) { if (segment.length) segments.push(segment); segment = []; }
+    else segment.push(p);
+  }); if (segment.length) segments.push(segment);
+  const band = segments.map(group => `<path class="expected-band" d="${group.map((p, i) => `${i ? 'L' : 'M'}${x(p.timestamp)},${y(p.high)}`).join(' ')} ${group.slice().reverse().map(p => `L${x(p.timestamp)},${y(p.low)}`).join(' ')} Z"/>`).join('');
+  const markers = points.filter(p => p.type && p.value !== null).map(p => `<circle cx="${x(p.timestamp)}" cy="${y(p.value)}" r="4" fill="var(--red)" stroke="var(--panel)" stroke-width="1.7"/>`).join('');
+  const missing = points.filter(p => p.value === null).map(p => `<path d="M${x(p.timestamp) - 2},${height - bottom - 4}l4,4m-4,0 4,-4" stroke="var(--red)" stroke-width="1.8"/>`).join('');
+  svg.innerHTML = `${grid}${band}${compare ? `<path class="peer-line" d="${pathSegments(points, (_, i) => peerValues[i], x, y)}"/>` : ''}<path class="observed" d="${pathSegments(points, p => p.value, x, y)}" fill="none" style="stroke:${config.color}"/>${markers}${missing}${ticks}<line id="crosshair" x1="48" x2="48" y1="${top}" y2="${height - bottom}" stroke="var(--muted)" stroke-dasharray="3 3" visibility="hidden"/><rect class="chart-hit" x="${left}" y="${top}" width="${width - left - right}" height="${height - top - bottom}" tabindex="0" role="slider" aria-label="Explore ${esc(config.label)} readings with left and right arrows" aria-valuemin="1" aria-valuemax="${points.length}" aria-valuenow="1"/>`;
+  svg.setAttribute('aria-label', `${config.label} at ${station.name}; ${points.filter(p => p.type).length} flagged of ${points.length} readings. Use arrow keys on the chart to explore.`);
+  $('#chartRange').textContent = `${formatDate(minTime)} – ${formatDate(maxTime)}`;
+  const hit = svg.querySelector('.chart-hit');
+  function explore(index, pointerX = null) {
+    selectedChartIndex = Math.max(0, Math.min(points.length - 1, index));
+    const point = points[selectedChartIndex];
+    const cursor = $('#crosshair'); cursor.setAttribute('x1', x(point.timestamp)); cursor.setAttribute('x2', x(point.timestamp)); cursor.setAttribute('visibility', 'visible');
+    const value = point.value === null ? 'Missing packet' : `${point.value.toFixed(2)}${config.unit}`;
+    hit.setAttribute('aria-valuenow', selectedChartIndex + 1); hit.setAttribute('aria-valuetext', `${formatTime(point.timestamp)}: ${value}${point.type ? `, ${point.type}` : ''}`);
+    const tip = $('#chartTooltip'); tip.innerHTML = `${formatDate(point.timestamp)} · ${formatTime(point.timestamp)}<br><strong>${esc(value)}</strong>${point.type ? `<br>${esc(point.type)}` : ''}`;
+    tip.hidden = false;
+    const container = $('.chart-wrap').getBoundingClientRect();
+    const px = pointerX ?? x(point.timestamp) / 900 * container.width;
+    tip.style.left = `${Math.max(8, Math.min(px + 12, container.width - 185))}px`; tip.style.top = '8px';
+  }
+  hit.addEventListener('pointermove', event => {
+    const rect = svg.getBoundingClientRect(); const coordinate = (event.clientX - rect.left) / rect.width * 900;
+    const target = minTime + (coordinate - left) / (width - left - right) * (maxTime - minTime);
+    let closest = 0; points.forEach((p, i) => { if (Math.abs(p.timestamp - target) < Math.abs(points[closest].timestamp - target)) closest = i; });
+    explore(closest, event.clientX - rect.left);
   });
+  hit.addEventListener('pointerleave', () => { $('#chartTooltip').hidden = true; $('#crosshair').setAttribute('visibility', 'hidden'); });
+  hit.addEventListener('focus', () => explore(selectedChartIndex ?? 0));
+  hit.addEventListener('blur', () => { $('#chartTooltip').hidden = true; $('#crosshair').setAttribute('visibility', 'hidden'); });
+  hit.addEventListener('keydown', event => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) { event.preventDefault(); explore(event.key === 'Home' ? 0 : event.key === 'End' ? points.length - 1 : (selectedChartIndex ?? 0) + (event.key === 'ArrowRight' ? 1 : -1)); } });
 }
 
-function showTooltip(event, value, unit, point) {
-  const tip = document.getElementById("chartTooltip");
-  const svgRect = document.getElementById("signalChart").getBoundingClientRect();
-  const circle = point.querySelector("circle:last-child").getBoundingClientRect();
-  tip.innerHTML = `<b style="color:#ff6b5f">ANOMALY</b><br>${value.toFixed(1)}${unit} · score 98`;
-  tip.hidden = false; tip.style.left = `${circle.left - svgRect.left + 12}px`; tip.style.top = `${circle.top - svgRect.top - 24}px`;
+function renderAlerts() {
+  const severity = $('#severityFilter').value, status = $('#statusFilter').value;
+  const visible = anomalies.filter(e => (severity === 'all' || e.severity === severity) && (status === 'all' || (status === 'open' ? reviewStatus(e) !== 'resolved' : reviewStatus(e) === status)));
+  $('#findingsCount').textContent = visible.length;
+  $('#queueSummary').textContent = `${visible.length} findings · ${analysis.stations.filter(s => anomalies.some(e => e.stationId === s.id)).length} stations with flags`;
+  $('#alerts').innerHTML = visible.length ? visible.map(e => `<button class="alert ${e.severity}" data-event="${esc(e.id)}" aria-label="Investigate ${esc(e.type)} at ${esc(e.stationName)}"><span class="alert-indicator">${icon(e.type === 'Missing data' ? 'wave' : 'alert')}</span><span class="alert-content"><strong>${esc(e.type)} <span class="alert-time">· ${esc(metricConfig[e.metric].label)}</span></strong><small>${esc(e.stationId)} · ${esc(e.stationName)}</small><span class="event-tags"><span class="${e.severity}">${e.severity === 'high' ? 'High priority' : 'Medium'}</span><span>${duration(e)}</span>${reviewStatus(e) !== 'open' ? `<span>${reviewStatus(e)}</span>` : ''}</span></span><span class="alert-time">${formatTime(e.start)}</span></button>`).join('') : `<div class="empty-state">${icon('check')}<strong>No matching findings</strong><p>${anomalies.length ? 'Try another severity or review status.' : 'The selected window is clear at this sensitivity.'}</p></div>`;
 }
-function hideTooltip() { document.getElementById("chartTooltip").hidden = true; }
-
-function renderEvents() {
-  const list = document.getElementById("eventList");
-  list.innerHTML = events.map(e => `<button class="event-card ${selectedEvent===e.id?'active':''}" data-id="${e.id}"><span class="event-level ${e.level}">${e.symbol}</span><span><strong>${e.title}</strong><small>${e.station}<br>${e.time} · ${e.detail}</small></span><span class="event-score">SCORE<b>${e.score}</b></span></button>`).join("") + `<div class="event-actions"><span>${acknowledged.size ? `${acknowledged.size} acknowledged` : "3 unresolved events"}</span><button class="ack-button" id="ackButton">Acknowledge selected</button></div>`;
-  list.querySelectorAll(".event-card").forEach(card => card.addEventListener("click", () => { selectedEvent = Number(card.dataset.id); renderEvents(); renderExplanation(); }));
-  document.getElementById("ackButton").addEventListener("click", acknowledgeEvent);
+function renderStations() {
+  const search = $('#stationSearch').value.trim().toLowerCase();
+  const visible = analysis.stations.filter(s => `${s.id} ${s.name}`.toLowerCase().includes(search));
+  $('#stationEmpty').hidden = visible.length > 0;
+  $('#stationList').innerHTML = visible.map(s => {
+    const findings = anomalies.filter(e => e.stationId === s.id && reviewStatus(e) !== 'resolved').length;
+    return `<tr class="${selectedStation === s.id ? 'selected-station' : ''}"><td><div class="station-id"><span class="station-symbol">${icon('pin')}</span><span><strong>${esc(s.id)}</strong><small>${esc(s.name)}</small></span></div></td><td><span class="status-pill ${findings || !s.total ? 'review' : ''}">${!s.total ? 'No data' : findings ? 'Needs review' : 'Clear'}</span></td><td><div class="quality-cell"><span><i style="width:${s.quality}%"></i></span>${s.total ? `${s.quality.toFixed(1)}%` : '—'}</div></td><td>${findings ? `<b class="orange">${findings}</b>` : '—'}</td><td>${s.lastPacket ? formatTime(s.lastPacket) : 'No packet'}<small>${s.lastPacket ? formatDate(s.lastPacket) : ''}</small></td><td><button class="station-explore" data-station="${esc(s.id)}" aria-label="Explore ${esc(s.name)}">${icon('arrow')}</button></td></tr>`;
+  }).join('');
 }
-
-function renderExplanation() {
-  const e = events.find(item => item.id === selectedEvent);
-  document.getElementById("explainTitle").textContent = e.title;
-  document.getElementById("explainStation").textContent = e.station;
-  document.getElementById("recommendationText").textContent = e.recommendation;
-  document.getElementById("evidenceList").innerHTML = e.evidence.map(([label, score]) => `<div class="evidence-item"><span>${label}</span><b>${score}%</b><div><i style="width:${score}%"></i></div></div>`).join("");
+const explanations = {
+  'Signal spike': { why: 'The reading differs from the centered rolling median by more than the configured robust deviation threshold. The scale uses median absolute deviation (MAD), with a minimum sensor scale to handle steady data.', check: 'Compare the raw logger value with a calibrated reference. Inspect shielding and nearby sources of heat or interference.' },
+  'Rapid change': { why: 'The change between consecutive readings exceeds the sensor rate limit after accounting for the actual elapsed time. Rate checks skip long gaps.', check: 'Inspect the logger timestamp and wiring, then compare with nearby stations before treating this as a weather event.' },
+  'Range breach': { why: 'This reading is outside the configured quality-control range. A range breach marks a suspect sensor value, not a verified weather extreme.', check: 'Check sensor units, calibration, and logger configuration. Validate the value before using it operationally.' },
+  'Flatline': { why: 'At least seven nearly identical readings persist for an hour or more. This can indicate a stuck sensor, although naturally steady conditions can also trigger the check.', check: 'Confirm the sensor is updating and inspect logger sampling. Compare the signal against a reference instrument.' },
+  'Missing data': { why: 'One or more values are blank, or missing timestamps fit the station’s inferred sampling cadence. The chart leaves a gap instead of inventing readings.', check: 'Check logger power, communications, and sensor cables. Confirm packet delivery before replacing the instrument.' }
+};
+function openFinding(id) {
+  const event = anomalies.find(e => e.id === id); if (!event) return;
+  selectedEventId = id;
+  selectedStation = event.stationId; activeMetric = event.metric;
+  $('#stationSelect').value = selectedStation; updateMetricTabs(); drawChart(); renderStations();
+  renderFindingDetail(); $('#eventDialog').showModal();
 }
-
-function renderStations(filter = "all") {
-  const visible = stations.filter(s => filter === "all" || (filter === "review" ? s[2] === "Review" : s[2] === "Healthy"));
-  document.getElementById("stationRows").innerHTML = visible.map(s => `<div class="table-row" role="row"><span class="station-name"><i class="${s[3]}"></i><span><strong>${s[0]}</strong><small>${s[1]}</small></span></span><span class="status-text ${s[3] === 'review' ? 'warning' : ''}">${s[2]}</span><span class="quality-bar"><div><i style="width:${s[4]}%"></i></div><small>${s[4]}%</small></span><span class="last-packet">${s[5]}</span><button class="row-more" aria-label="More actions for ${s[0]}">···</button></div>`).join("");
+function renderFindingDetail() {
+  const e = anomalies.find(event => event.id === selectedEventId); if (!e) return;
+  const explanation = explanations[e.type]; const status = reviewStatus(e);
+  $('#eventDetail').innerHTML = `<span class="status-pill ${e.severity === 'high' ? 'review' : ''}">${e.severity === 'high' ? 'High priority' : 'Medium priority'}</span><h2 id="eventTitle" class="detail-title">${esc(e.type)}</h2><p class="detail-subtitle">${esc(e.stationId)} · ${esc(e.stationName)} · ${esc(metricConfig[e.metric].label)}</p><div class="detail-metrics"><div><span>Flagged readings</span><strong>${e.count}</strong></div><div><span>Duration</span><strong>${duration(e)}</strong></div><div><span>Max deviation score</span><strong>${e.type === 'Missing data' || e.type === 'Flatline' ? '—' : `${e.score.toFixed(1)}σ`}</strong></div></div><p class="small-note">${formatDate(e.start)} ${formatTime(e.start)} – ${formatDate(e.end)} ${formatTime(e.end)} · local time</p><h3>What triggered this</h3><p class="detail-copy">${explanation.why}</p><div class="recommendation"><b>Recommended check</b><p>${explanation.check}</p></div><div class="detail-actions"><button class="secondary-button" data-review="${status === 'acknowledged' ? 'open' : 'acknowledged'}">${status === 'acknowledged' ? 'Reopen finding' : 'Acknowledge'}</button><button class="primary-button" data-review="${status === 'resolved' ? 'open' : 'resolved'}">${icon('check')}${status === 'resolved' ? 'Reopen finding' : 'Mark resolved'}</button></div><p class="detail-status">Status: ${status} · ${storageAvailable ? 'Review actions are saved on this device.' : 'Storage unavailable; actions last for this session.'} Resolution changes the queue, not the original sensor quality score.</p>`;
 }
-
-function acknowledgeEvent() {
-  acknowledged.add(selectedEvent);
-  const remaining = Math.max(0, events.length - acknowledged.size);
-  document.getElementById("activeCount").textContent = String(remaining).padStart(2, "0");
-  document.querySelector(".alert-count").textContent = remaining;
-  renderEvents(); showToast("Event acknowledged and queued for field review");
+function updateReview(status) {
+  if (!['open', 'acknowledged', 'resolved'].includes(status)) return;
+  reviewState[selectedEventId] = { status, updated: Date.now() };
+  // Bound local review history, keyed by dataset and incident.
+  const entries = Object.entries(reviewState).sort((a, b) => (b[1]?.updated || 0) - (a[1]?.updated || 0)).slice(0, 500);
+  reviewState = Object.fromEntries(entries); save('wad:reviews:v2', reviewState);
+  renderFindingDetail(); renderAlerts(); renderSummary(); renderStations(); showToast(`Finding ${status}`);
 }
-
+function updateMetricTabs() {
+  document.querySelectorAll('.metric-tabs button').forEach(button => { const active = button.dataset.metric === activeMetric; button.classList.toggle('active', active); button.setAttribute('aria-pressed', active); });
+}
 function showToast(message) {
-  const toast = document.getElementById("toast"); toast.textContent = message; toast.classList.add("show"); clearTimeout(window.toastTimer); window.toastTimer = setTimeout(() => toast.classList.remove("show"), 2400);
+  const toast = $('#toast'); toast.textContent = message; toast.classList.add('show');
+  clearTimeout(window.toastTimer); window.toastTimer = setTimeout(() => toast.classList.remove('show'), 3200);
 }
-
-document.getElementById("metricToggle").addEventListener("click", e => { if (!e.target.dataset.metric) return; activeMetric = e.target.dataset.metric; document.querySelectorAll("#metricToggle button").forEach(b => b.classList.toggle("active", b === e.target)); drawChart(); });
-document.getElementById("runScan").addEventListener("click", e => { const button = e.currentTarget; button.disabled = true; button.innerHTML = "Analyzing 864k readings…"; setTimeout(() => { button.disabled = false; button.innerHTML = '<svg viewBox="0 0 24 24"><path d="m5 3 14 9-14 9V3Z"/></svg>Run detection'; drawChart(); showToast("Detection complete · 3 anomalies confirmed"); }, 1200); });
-document.getElementById("themeButton").addEventListener("click", () => document.body.classList.toggle("light"));
-document.getElementById("timeRange").addEventListener("change", e => { document.getElementById("readingCount").textContent = e.target.value === "24" ? "864k" : e.target.value === "48" ? "1.72m" : "6.04m"; drawChart(); showToast(`Analysis window updated to ${e.target.options[e.target.selectedIndex].text.toLowerCase()}`); });
-document.getElementById("stationSelect").addEventListener("change", e => { drawChart(); showToast(`Loaded ${e.target.value} sensor stream`); });
-document.getElementById("sensitivity").addEventListener("input", e => { document.getElementById("sensitivityValue").textContent = ["Conservative", "Balanced", "Sensitive"][e.target.value - 1]; });
-document.getElementById("reviewAll").addEventListener("click", () => { selectedEvent = 1; renderEvents(); renderExplanation(); document.querySelector(".event-panel").scrollIntoView({ behavior: "smooth", block: "center" }); showToast("Showing all unresolved events"); });
-document.getElementById("stationFilter").addEventListener("click", e => { const states = ["All stations", "Needs review", "Healthy only"]; const next = states[(states.indexOf(e.currentTarget.firstChild.textContent.trim()) + 1) % states.length]; e.currentTarget.firstChild.textContent = next + " "; renderStations(next === "Needs review" ? "review" : next === "Healthy only" ? "healthy" : "all"); });
-document.querySelectorAll(".nav-item").forEach(item => item.addEventListener("click", () => { document.querySelectorAll(".nav-item").forEach(i => i.classList.remove("active")); item.classList.add("active"); const target = item.dataset.view === "stations" ? ".station-panel" : item.dataset.view === "events" ? ".event-panel" : item.dataset.view === "model" ? ".explainer-panel" : ".heading-row"; document.querySelector(target).scrollIntoView({ behavior: "smooth", block: "start" }); }));
-
-drawChart(); renderEvents(); renderExplanation(); renderStations();
+function download(name, content, type = 'text/csv;charset=utf-8') {
+  const blob = new Blob([content], { type }); const url = URL.createObjectURL(blob);
+  const link = document.createElement('a'); link.href = url; link.download = name; document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function exportReport() {
+  const header = ['station_id', 'station_name', 'metric', 'finding', 'severity', 'start_utc', 'end_utc', 'flagged_readings', 'max_robust_z', 'review_status', 'data_source', 'sensitivity', 'window_hours'];
+  const rows = anomalies.map(e => [e.stationId, e.stationName, e.metric, e.type, e.severity, new Date(e.start).toISOString(), new Date(e.end).toISOString(), e.count, e.score.toFixed(2), reviewStatus(e), dataset.source, settings.sensitivity, $('#timeRange').value]);
+  download(`weather-anomaly-report-${new Date().toISOString().slice(0, 10)}.csv`, Engine.toCSV([header, ...rows]));
+  showToast(`Exported ${rows.length} findings with review status`);
+}
+$('#scanButton').addEventListener('click', event => {
+  const button = event.currentTarget; button.disabled = true; button.setAttribute('aria-busy', 'true'); button.querySelector('span').textContent = 'Analyzing…';
+  setTimeout(() => { try { runAnalysis(true); } finally { button.disabled = false; button.removeAttribute('aria-busy'); button.querySelector('span').textContent = 'Run analysis'; } }, 100);
+});
+$('.metric-tabs').addEventListener('click', event => { const button = event.target.closest('[data-metric]'); if (button) { activeMetric = button.dataset.metric; updateMetricTabs(); drawChart(); } });
+$('#stationSelect').addEventListener('change', event => { selectedStation = event.target.value; drawChart(); renderStations(); });
+$('#timeRange').addEventListener('change', () => runAnalysis());
+$('#compareToggle').addEventListener('change', () => drawChart());
+$('#severityFilter').addEventListener('change', renderAlerts);
+$('#statusFilter').addEventListener('change', renderAlerts);
+$('#stationSearch').addEventListener('input', renderStations);
+$('#alerts').addEventListener('click', event => { const button = event.target.closest('[data-event]'); if (button) openFinding(button.dataset.event); });
+$('#stationList').addEventListener('click', event => { const button = event.target.closest('[data-station]'); if (button) { selectedStation = button.dataset.station; $('#stationSelect').value = selectedStation; drawChart(); renderStations(); $('#signalPanel').scrollIntoView({ behavior: 'smooth', block: 'start' }); } });
+$('#eventDetail').addEventListener('click', event => { const button = event.target.closest('[data-review]'); if (button) updateReview(button.dataset.review); });
+$('#themeButton').addEventListener('click', () => { settings.theme = settings.theme === 'dark' ? 'light' : 'dark'; save('wad:settings:v2', settings); applyTheme(); });
+$('#settingsButton').addEventListener('click', () => { $('#sensitivity').value = settings.sensitivity; $('#thresholdDescription').textContent = `${Engine.THRESHOLDS[settings.sensitivity]} robust standard deviations`; $('#settingsDialog').showModal(); });
+$('#sensitivity').addEventListener('change', event => { $('#thresholdDescription').textContent = `${Engine.THRESHOLDS[event.target.value]} robust standard deviations`; });
+$('#applySettings').addEventListener('click', () => { settings.sensitivity = $('#sensitivity').value; save('wad:settings:v2', settings); $('#settingsDialog').close(); runAnalysis(true); });
+$('#exportButton').addEventListener('click', exportReport);
+$('#importButton').addEventListener('click', () => { pendingImport = null; $('#csvFile').value = ''; $('#importStatus').textContent = ''; $('#confirmImport').disabled = true; $('#importDialog').showModal(); });
+let importSequence = 0;
+$('#csvFile').addEventListener('change', async event => {
+  const sequence = ++importSequence; pendingImport = null; $('#confirmImport').disabled = true;
+  const file = event.target.files[0]; if (!file) return;
+  try {
+    if (file.size > 2000000) throw new Error('Choose a CSV file smaller than 2 MB.');
+    const text = await file.text(); if (sequence !== importSequence) return;
+    pendingImport = Engine.parseCSV(text);
+    const count = pendingImport.stations.reduce((sum, station) => sum + station.readings.length, 0);
+    $('#importStatus').className = 'import-status success'; $('#importStatus').textContent = `Ready: ${formatNumber(count)} rows across ${pendingImport.stations.length} stations. Dataset will replace the current session.`; $('#confirmImport').disabled = false;
+  } catch (error) { if (sequence !== importSequence) return; $('#importStatus').className = 'import-status error'; $('#importStatus').textContent = error.message; }
+});
+$('#confirmImport').addEventListener('click', () => {
+  if (!pendingImport) return;
+  dataset = pendingImport; pendingImport = null; stations = dataset.stations; selectedStation = stations[0].id; $('#stationSearch').value = ''; $('#severityFilter').value = 'all'; $('#statusFilter').value = 'open'; fillStations(); runAnalysis(); $('#importDialog').close(); showToast('CSV loaded and analyzed in this browser session');
+});
+$('#sampleButton').addEventListener('click', () => {
+  const sample = { ...dataset, stations: [Engine.makeDemo().stations[0]] };
+  download('weather-station-sample.csv', Engine.datasetCSV(sample));
+});
+$('#resetDemo').addEventListener('click', () => { dataset = Engine.makeDemo(); stations = dataset.stations; selectedStation = stations[0].id; $('#stationSearch').value = ''; fillStations(); runAnalysis(); showToast('Demo network restored'); });
+document.querySelectorAll('[data-close]').forEach(button => button.addEventListener('click', () => document.getElementById(button.dataset.close).close()));
+document.querySelectorAll('dialog').forEach(dialog => dialog.addEventListener('click', event => { if (event.target === dialog) { const rect = dialog.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dialog.close(); } }));
+applyTheme(); fillStations(); runAnalysis();

@@ -1,176 +1,80 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="AI-assisted anomaly detection for automatic weather station networks." />
-  <title>SkyWatch Anomaly Lab</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%230a111d'/%3E%3Cpath d='M12 37h9l5-15 8 27 6-18 5 10h7' fill='none' stroke='%23b9f34b' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Explore weather station signals, detect sensor anomalies, and review findings with explainable statistical quality checks.">
+  <meta name="theme-color" content="#087f73">
+  <title>Weather Anomaly Detector</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23087f73'/%3E%3Cpath d='M11 35h10l6-15 9 27 6-17 4 5h7' fill='none' stroke='white' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./detector.js" defer></script>
+  <script src="./app.js" defer></script>
 </head>
 <body>
-  <div class="app-shell">
-    <header class="topbar">
-      <a class="brand" href="#" aria-label="SkyWatch home">
-        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-        <span>SkyWatch</span>
-        <small>ANOMALY LAB</small>
-      </a>
-      <div class="topbar-actions">
-        <div class="system-status"><span></span> Detection engine online</div>
-        <button class="icon-button" id="themeButton" aria-label="Toggle appearance" title="Toggle appearance">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v2m0 14v2M3 12h2m14 0h2M5.64 5.64l1.42 1.42m9.88 9.88 1.42 1.42m0-12.72-1.42 1.42M7.06 16.94l-1.42 1.42"/><circle cx="12" cy="12" r="4"/></svg>
-        </button>
-        <button class="avatar" aria-label="Open account menu">AS</button>
-      </div>
-    </header>
+  <a class="skip-link" href="#main">Skip to dashboard</a>
+  <svg class="svg-library" aria-hidden="true"><defs>
+    <symbol id="i-wave" viewBox="0 0 24 24"><path d="M2 13h5l3-8 5 15 3-9 2 2h2"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="m12 3 10 18H2L12 3Z"/><path d="M12 9v5m0 3v.01"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 4v16M12 4v16M20 4v16"/><path d="M1 8h6m2 8h6m2-8h6"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M4 16v5h16v-5"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.5 7a8 8 0 0 1 13 0L20 12M4 12l1.5 5a8 8 0 0 0 13 0"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+  </defs></svg>
 
-    <aside class="sidebar">
-      <nav aria-label="Primary navigation">
-        <button class="nav-item active" data-view="overview">
-          <svg viewBox="0 0 24 24"><path d="M4 13h6V4H4v9Zm0 7h6v-4H4v4Zm10 0h6v-9h-6v9Zm0-16v4h6V4h-6Z"/></svg>
-          <span>Overview</span>
-        </button>
-        <button class="nav-item" data-view="stations">
-          <svg viewBox="0 0 24 24"><path d="M12 20v-9m-4 9h8M9 11l3-7 3 7M6 8a8 8 0 0 0 0 8m12-8a8 8 0 0 1 0 8"/></svg>
-          <span>Stations</span><b>12</b>
-        </button>
-        <button class="nav-item" data-view="events">
-          <svg viewBox="0 0 24 24"><path d="M12 3 2.8 19h18.4L12 3Z"/><path d="M12 9v4m0 3h.01"/></svg>
-          <span>Events</span><b class="alert-count">3</b>
-        </button>
-        <button class="nav-item" data-view="model">
-          <svg viewBox="0 0 24 24"><path d="M8 5a3 3 0 1 0-3 3m11-3a3 3 0 1 1 3 3M8 19a3 3 0 1 1-3-3m11 3a3 3 0 1 0 3-3M8 8l8 8m0-8-8 8"/></svg>
-          <span>Model health</span>
-        </button>
-      </nav>
-      <div class="sidebar-foot">
-        <span class="pulse-ring"></span>
-        <div><strong>12 / 12</strong><small>stations reporting</small></div>
-      </div>
-    </aside>
+  <header class="app-header">
+    <a href="#main" class="brand"><span class="brand-icon"><svg><use href="#i-wave"/></svg></span><span>Weather Anomaly<br><b>Detector</b></span></a>
+    <nav class="header-nav" aria-label="Dashboard sections"><a class="active" href="#main">Overview</a><a href="#stationSection">Stations</a></nav>
+    <div class="header-right"><span class="source-pill" id="sourceBadge">Demo data</span><button class="icon-button" id="settingsButton" aria-label="Detection rules" title="Detection rules"><svg><use href="#i-sliders"/></svg></button><button class="icon-button" id="themeButton" aria-label="Switch to dark theme" title="Switch theme"><svg><use href="#i-moon"/></svg></button></div>
+  </header>
 
-    <main>
-      <section class="heading-row">
-        <div>
-          <p class="eyebrow">20 SEP 2026 · 09:42 IST</p>
-          <h1>Network intelligence</h1>
-          <p>Machine-assisted sensor quality control across the field network.</p>
-        </div>
-        <div class="heading-actions">
-          <label class="range-select">Window
-            <select id="timeRange" aria-label="Analysis window">
-              <option value="24">Last 24 hours</option>
-              <option value="48">Last 48 hours</option>
-              <option value="168">Last 7 days</option>
-            </select>
-          </label>
-          <button class="primary-button" id="runScan">
-            <svg viewBox="0 0 24 24"><path d="m5 3 14 9-14 9V3Z"/></svg>
-            Run detection
-          </button>
-        </div>
-      </section>
+  <main id="main">
+    <div class="page-heading"><div><p class="eyebrow">WEATHER STATION INTELLIGENCE</p><h1>Network overview</h1><p class="subtitle">A clearer view of your sensors. An earlier signal when something changes.</p></div><div class="date-stamp" id="dateStamp"></div></div>
+    <div class="workspace-toolbar">
+      <div class="toolbar-filters"><label>Station<select id="stationSelect" aria-label="Select station"></select></label><label>Analysis window<select id="timeRange"><option value="24">Last 24 hours</option><option value="48">Last 48 hours</option><option value="6">Last 6 hours</option></select></label></div>
+      <div class="toolbar-actions"><button class="secondary-button" id="importButton"><svg><use href="#i-upload"/></svg>Import CSV</button><button class="secondary-button" id="exportButton"><svg><use href="#i-download"/></svg>Export report</button><button class="primary-button" id="scanButton"><svg><use href="#i-refresh"/></svg><span>Run analysis</span></button></div>
+    </div>
 
-      <section class="kpi-grid" aria-label="Network summary">
-        <article class="kpi-card accent-card">
-          <div class="kpi-label"><span>Network confidence</span><span class="trend-up">+1.8%</span></div>
-          <div class="kpi-main"><strong>96.2</strong><small>%</small></div>
-          <div class="confidence-track"><i style="width:96.2%"></i></div>
-          <p>Above 30-day baseline</p>
-        </article>
-        <article class="kpi-card">
-          <div class="kpi-label"><span>Active anomalies</span><span class="severity-dot high"></span></div>
-          <div class="kpi-main"><strong id="activeCount">03</strong><small>events</small></div>
-          <p><b>1 critical</b> · 2 require review</p>
-        </article>
-        <article class="kpi-card">
-          <div class="kpi-label"><span>Readings analyzed</span><span class="micro-icon">⌁</span></div>
-          <div class="kpi-main"><strong id="readingCount">864k</strong><small>/ day</small></div>
-          <p>Temperature · RH · wind · rain</p>
-        </article>
-        <article class="kpi-card">
-          <div class="kpi-label"><span>Model precision</span><span class="status-pill">STABLE</span></div>
-          <div class="kpi-main"><strong>94.8</strong><small>%</small></div>
-          <p>Validated against 127 reviewed events</p>
-        </article>
-      </section>
+    <section class="summary" aria-label="Network summary">
+      <article class="stat-card"><div class="stat-top"><span>Stations monitored</span><svg><use href="#i-pin"/></svg></div><strong id="stationCount">—</strong><p id="stationSummary">Preparing network</p></article>
+      <article class="stat-card"><div class="stat-top"><span>Open findings</span><svg class="orange"><use href="#i-alert"/></svg></div><strong id="anomalyCount">—</strong><p id="anomalySummary">Analyzing readings</p></article>
+      <article class="stat-card quality-card"><div class="stat-top"><span>Data quality</span><svg><use href="#i-check"/></svg></div><strong id="qualityValue">—</strong><div class="quality-track"><i id="qualityTrack"></i></div><p>Readings without quality flags</p></article>
+      <article class="stat-card"><div class="stat-top"><span>Readings analyzed</span><svg><use href="#i-wave"/></svg></div><strong id="readingCount">—</strong><p id="readingSummary">Across all three sensors</p></article>
+    </section>
 
-      <section class="workspace-grid">
-        <article class="panel chart-panel">
-          <div class="panel-header">
-            <div>
-              <div class="panel-title-row"><h2>Sensor signal</h2><span class="live-pill"><i></i> LIVE</span></div>
-              <p>Observed readings with model confidence envelope</p>
-            </div>
-            <div class="segmented" id="metricToggle" aria-label="Select weather metric">
-              <button data-metric="temp" class="active">Temperature</button>
-              <button data-metric="humidity">Humidity</button>
-              <button data-metric="wind">Wind</button>
-            </div>
-          </div>
-          <div class="chart-meta">
-            <div><span id="metricLabel">Air temperature</span><strong id="metricValue">27.4°C</strong></div>
-            <div class="chart-key"><span><i class="line-key"></i>Observed</span><span><i class="area-key"></i>Expected range</span><span><i class="dot-key"></i>Anomaly</span></div>
-          </div>
-          <div class="chart-wrap">
-            <svg id="signalChart" viewBox="0 0 900 300" role="img" aria-label="Temperature signal chart showing expected range and anomaly points"></svg>
-            <div class="chart-tooltip" id="chartTooltip" hidden></div>
-          </div>
-          <div class="chart-footer">
-            <div class="station-select-wrap">
-              <label for="stationSelect">Station</label>
-              <select id="stationSelect">
-                <option value="AWS-042">AWS-042 · Pune East</option>
-                <option value="AWS-017">AWS-017 · Nashik Ridge</option>
-                <option value="AWS-108">AWS-108 · Satara Valley</option>
-                <option value="AWS-063">AWS-063 · Mumbai Coast</option>
-              </select>
-            </div>
-            <div class="sensitivity">
-              <label for="sensitivity">Sensitivity <output id="sensitivityValue">Balanced</output></label>
-              <input id="sensitivity" type="range" min="1" max="3" value="2" step="1" />
-            </div>
-          </div>
-        </article>
+    <section class="analysis-grid">
+      <article class="panel signal-panel" id="signalPanel">
+        <div class="panel-heading"><div><p class="eyebrow">SIGNAL EXPLORER</p><h2>Every reading tells a story</h2><p id="chartStation">Loading station</p></div><span class="subtle-pill" id="intervalBadge">10-min intervals</span></div>
+        <div class="chart-controls"><div class="metric-tabs" aria-label="Weather metric"><button data-metric="temperature" class="active" aria-pressed="true">Temperature</button><button data-metric="humidity" aria-pressed="false">Humidity</button><button data-metric="wind" aria-pressed="false">Wind</button></div><label class="compare-control"><input type="checkbox" id="compareToggle">Peer comparison</label></div>
+        <div class="reading-strip"><div><span id="metricName">Temperature</span><strong id="metricValue">—</strong></div><div><span>Window average</span><b id="metricAverage">—</b></div><div><span>Flagged readings</span><b class="orange" id="flaggedReadings">—</b></div></div>
+        <div class="chart-wrap"><svg id="chart" viewBox="0 0 900 290" role="img" aria-label="Weather sensor chart"></svg><div class="chart-tooltip" id="chartTooltip" hidden></div></div>
+        <div class="chart-bottom"><div class="legend"><span><i class="observed-key"></i>Observed</span><span><i class="expected-key"></i>Expected band</span><span><i class="anomaly-key"></i>Flagged</span><span id="peerLegend" hidden><i class="peer-key"></i>Peer median</span></div><span id="chartRange"></span></div>
+      </article>
 
-        <article class="panel event-panel">
-          <div class="panel-header">
-            <div><h2>Priority events</h2><p>Ranked by operational risk</p></div>
-            <button class="text-button" id="reviewAll">Review all <span>↗</span></button>
-          </div>
-          <div class="event-list" id="eventList"></div>
-        </article>
-      </section>
+      <article class="panel findings-panel" id="findingsSection">
+        <div class="panel-heading"><div><p class="eyebrow">REVIEW QUEUE</p><h2>Findings <span class="count-badge" id="findingsCount">0</span></h2><p>Network-wide · select to investigate</p></div><svg class="panel-icon"><use href="#i-alert"/></svg></div>
+        <div class="findings-filters"><select id="severityFilter" aria-label="Filter by severity"><option value="all">All severities</option><option value="high">High priority</option><option value="medium">Medium priority</option></select><select id="statusFilter" aria-label="Filter by review status"><option value="open">Open</option><option value="all">All statuses</option><option value="acknowledged">Acknowledged</option><option value="resolved">Resolved</option></select></div>
+        <div id="alerts" class="alerts"></div>
+        <div class="panel-foot"><span id="queueSummary"></span><span class="hint">Scores are statistical, not probabilities.</span></div>
+      </article>
+    </section>
 
-      <section class="lower-grid">
-        <article class="panel station-panel">
-          <div class="panel-header">
-            <div><h2>Station health</h2><p>Live quality state across the network</p></div>
-            <button class="filter-button" id="stationFilter">All stations <span>⌄</span></button>
-          </div>
-          <div class="station-table" role="table" aria-label="Station health">
-            <div class="table-row table-head" role="row">
-              <span>Station</span><span>Status</span><span>Data quality</span><span>Last packet</span><span></span>
-            </div>
-            <div id="stationRows"></div>
-          </div>
-        </article>
+    <section class="panel station-panel" id="stationSection">
+      <div class="panel-heading"><div><p class="eyebrow">THE FIELD NETWORK</p><h2>Station health</h2><p>Quality across temperature, humidity, and wind</p></div><label class="search-box"><span class="sr-only">Search stations</span><input id="stationSearch" type="search" placeholder="Search station or location…"></label></div>
+      <div class="table-scroll"><table><thead><tr><th scope="col">Station / location</th><th scope="col">Quality state</th><th scope="col">Data quality</th><th scope="col">Open findings</th><th scope="col">Latest packet</th><th scope="col"><span class="sr-only">Explore</span></th></tr></thead><tbody id="stationList"></tbody></table></div><div class="table-empty" id="stationEmpty" hidden>No stations match your search.</div>
+    </section>
+    <footer class="page-footer"><p id="dataNote">Demo telemetry · Statistical quality checks · Not a trained forecast model</p><span id="lastScan"></span><button id="resetDemo" class="link-button" hidden>Return to demo data</button></footer>
+  </main>
 
-        <article class="panel explainer-panel">
-          <div class="panel-header"><div><h2>Why the model flagged it</h2><p>Evidence for selected event</p></div><span class="model-chip">ENSEMBLE v3.4</span></div>
-          <div class="selected-event-title"><span class="risk-icon">!</span><div><strong id="explainTitle">Temperature step change</strong><small id="explainStation">AWS-042 · Pune East</small></div></div>
-          <div class="evidence-list" id="evidenceList"></div>
-          <div class="recommendation"><span>Recommended check</span><p id="recommendationText">Inspect radiation shield airflow and compare the probe with a calibrated reference.</p></div>
-        </article>
-      </section>
-    </main>
-  </div>
-
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="./app.js"></script>
+  <dialog id="eventDialog" class="detail-dialog" aria-labelledby="eventTitle"><div class="dialog-header"><span class="eyebrow">FINDING DETAILS</span><button class="icon-button" data-close="eventDialog" aria-label="Close finding details"><svg><use href="#i-close"/></svg></button></div><div id="eventDetail"></div></dialog>
+  <dialog id="settingsDialog" aria-labelledby="settingsTitle"><div class="dialog-header"><div><p class="eyebrow">DETECTION RULES</p><h2 id="settingsTitle">Tune the signal</h2></div><button class="icon-button" data-close="settingsDialog" aria-label="Close detection settings"><svg><use href="#i-close"/></svg></button></div><p class="dialog-copy">Statistical quality checks run locally in your browser. Adjust how strongly a reading must differ from its local pattern.</p><label class="field-label" for="sensitivity">Sensitivity</label><select id="sensitivity"><option value="conservative">Conservative · fewer statistical flags</option><option value="balanced">Balanced · standard threshold</option><option value="sensitive">Sensitive · smaller changes</option></select><div class="rule-list"><div><strong>Signal deviation</strong><span id="thresholdDescription">3.5 robust standard deviations</span></div><div><strong>Physical range</strong><span>−60–60°C · 0–100% RH · 0–75 m/s</span></div><div><strong>Flatline detection</strong><span>At least 1 hour of nearly identical readings</span></div><div><strong>Missing data</strong><span>Blank values and inferred packet gaps</span></div><div><strong>Rapid change</strong><span>Rate normalized by elapsed time</span></div></div><p class="small-note">The expected band uses a centered rolling median and MAD. It is a retrospective quality check, not a forecast. Flatlines require operator review because steady weather can be valid.</p><button class="primary-button full-width" id="applySettings">Apply and reanalyze</button></dialog>
+  <dialog id="importDialog" aria-labelledby="importTitle"><div class="dialog-header"><div><p class="eyebrow">YOUR STATION DATA</p><h2 id="importTitle">Import telemetry</h2></div><button class="icon-button" data-close="importDialog" aria-label="Close import"><svg><use href="#i-close"/></svg></button></div><p class="dialog-copy">Analyze your own readings. Files stay in this browser session and are never uploaded.</p><label class="upload-zone" for="csvFile"><svg><use href="#i-upload"/></svg><strong>Choose a CSV file</strong><span>Up to 2 MB · 10,000 rows · 50 stations</span><input id="csvFile" type="file" accept=".csv,text/csv"></label><p class="small-note">Required: <code>timestamp, station_id, temperature, humidity, wind</code>. Optional: <code>station_name</code>. Use ISO timestamps with a timezone; leave missing values blank. Include at least 12 rows per station.</p><button id="sampleButton" class="link-button">Download a sample CSV</button><div id="importStatus" class="import-status" role="status"></div><button id="confirmImport" class="primary-button full-width" disabled>Load and analyze</button></dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
 </body>
 </html>
