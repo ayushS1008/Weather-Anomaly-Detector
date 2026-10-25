@@ -1,5 +1,13 @@
 # JavaScript dashboard upgrade
 
+## Focused UI polish
+
+- Preserved the sidebar, teal palette, overview cards, signal/review split, and existing workflows.
+- Removed redundant heading labels and simplified interface copy.
+- Increased control and measurement text sizes, strengthened muted-text contrast, and standardized metadata.
+- Refined selected navigation, keyboard focus, button feedback, chart bands, and finding-card hover states.
+- Kept the detector and application logic unchanged.
+
 ## Design refresh
 
 - Added a dark navigation rail with section links and an active location indicator.
