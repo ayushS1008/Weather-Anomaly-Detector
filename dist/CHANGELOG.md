@@ -1,5 +1,13 @@
 # JavaScript dashboard upgrade
 
+## Design refresh
+
+- Added a dark navigation rail with section links and an active location indicator.
+- Strengthened the overview hierarchy with a compact filter toolbar and a prominent data-quality card.
+- Refined sensor tabs, chart gridlines, unit typography, finding cards, and station table spacing.
+- Reworked tablet/mobile navigation and kept detection settings available at every size.
+- Improved dark-theme chart contrast and retained all detection, import, export, and review features.
+
 ## Analysis and data
 
 - Replaced fixed anomaly cards with findings calculated from sensor readings.

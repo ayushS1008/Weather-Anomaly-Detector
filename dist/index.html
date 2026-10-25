@@ -26,39 +26,51 @@
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
     <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="i-temp" viewBox="0 0 24 24"><path d="M9 14.8V5a3 3 0 0 1 6 0v9.8a5 5 0 1 1-6 0Z"/><path d="M12 8v10"/><circle cx="12" cy="18" r="1"/></symbol>
+    <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 3s-7 8-7 12a7 7 0 0 0 14 0c0-4-7-12-7-12Z"/><path d="M8 16a4 4 0 0 0 4 3"/></symbol>
+    <symbol id="i-wind" viewBox="0 0 24 24"><path d="M3 8h12a3 3 0 1 0-3-3M3 12h16a2 2 0 1 1-2 2M3 16h7a3 3 0 1 1-3 3"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
   </defs></svg>
 
-  <header class="app-header">
+  <aside class="app-sidebar">
     <a href="#main" class="brand"><span class="brand-icon"><svg><use href="#i-wave"/></svg></span><span>Weather Anomaly<br><b>Detector</b></span></a>
-    <nav class="header-nav" aria-label="Dashboard sections"><a class="active" href="#main">Overview</a><a href="#stationSection">Stations</a></nav>
-    <div class="header-right"><span class="source-pill" id="sourceBadge">Demo data</span><button class="icon-button" id="settingsButton" aria-label="Detection rules" title="Detection rules"><svg><use href="#i-sliders"/></svg></button><button class="icon-button" id="themeButton" aria-label="Switch to dark theme" title="Switch theme"><svg><use href="#i-moon"/></svg></button></div>
-  </header>
+    <p class="sidebar-label">WORKSPACE</p>
+    <nav class="sidebar-nav" aria-label="Dashboard sections">
+      <a class="active" href="#main" data-section="main" aria-current="location"><svg><use href="#i-grid"/></svg><span>Overview</span></a>
+      <a href="#signalPanel" data-section="signalPanel"><svg><use href="#i-wave"/></svg><span>Signal explorer</span></a>
+      <a href="#findingsSection" data-section="findingsSection"><svg><use href="#i-alert"/></svg><span>Findings</span><b id="navFindingsCount">0</b></a>
+      <a href="#stationSection" data-section="stationSection"><svg><use href="#i-pin"/></svg><span>Station network</span></a>
+    </nav>
+    <div class="sidebar-bottom"><button id="settingsButton" class="settings-nav" aria-label="Detection rules" title="Detection rules"><svg><use href="#i-sliders"/></svg><span>Detection rules</span><svg class="settings-arrow"><use href="#i-chevron"/></svg></button><div class="source-card"><div><span class="source-dot"></span><strong id="sourceBadge">Demo data</strong></div><p id="sidebarNetwork">6 stations · 3 sensor channels</p><small>Processed on your device</small></div><span class="sidebar-footnote">WEATHER ANOMALY DETECTOR</span></div>
+  </aside>
+  <header class="app-header"><div class="breadcrumb"><span>Workspace</span><svg><use href="#i-chevron"/></svg><strong id="currentSectionLabel">Overview</strong></div><div class="header-right"><span class="local-indicator"><svg><use href="#i-check"/></svg>Browser-based analysis</span><button class="icon-button" id="themeButton" aria-label="Switch to dark theme" title="Switch theme"><svg><use href="#i-moon"/></svg></button></div></header>
 
   <main id="main">
-    <div class="page-heading"><div><p class="eyebrow">WEATHER STATION INTELLIGENCE</p><h1>Network overview</h1><p class="subtitle">A clearer view of your sensors. An earlier signal when something changes.</p></div><div class="date-stamp" id="dateStamp"></div></div>
+    <div class="page-heading"><div><p class="eyebrow">THE BIG PICTURE</p><h1>Network overview<span class="title-period">.</span></h1><p class="subtitle">Monitor your network. Investigate the unexpected.</p></div><div class="date-stamp" id="dateStamp"></div></div>
     <div class="workspace-toolbar">
       <div class="toolbar-filters"><label>Station<select id="stationSelect" aria-label="Select station"></select></label><label>Analysis window<select id="timeRange"><option value="24">Last 24 hours</option><option value="48">Last 48 hours</option><option value="6">Last 6 hours</option></select></label></div>
       <div class="toolbar-actions"><button class="secondary-button" id="importButton"><svg><use href="#i-upload"/></svg>Import CSV</button><button class="secondary-button" id="exportButton"><svg><use href="#i-download"/></svg>Export report</button><button class="primary-button" id="scanButton"><svg><use href="#i-refresh"/></svg><span>Run analysis</span></button></div>
     </div>
 
     <section class="summary" aria-label="Network summary">
+      <article class="stat-card quality-card"><div class="stat-top"><span>Network data quality</span><svg><use href="#i-check"/></svg></div><div class="quality-body"><div><strong id="qualityValue">—</strong><p>Readings without quality flags</p></div><div class="quality-orbit" aria-hidden="true"><svg><use href="#i-check"/></svg></div></div><div class="quality-track"><i id="qualityTrack"></i></div></article>
       <article class="stat-card"><div class="stat-top"><span>Stations monitored</span><svg><use href="#i-pin"/></svg></div><strong id="stationCount">—</strong><p id="stationSummary">Preparing network</p></article>
-      <article class="stat-card"><div class="stat-top"><span>Open findings</span><svg class="orange"><use href="#i-alert"/></svg></div><strong id="anomalyCount">—</strong><p id="anomalySummary">Analyzing readings</p></article>
-      <article class="stat-card quality-card"><div class="stat-top"><span>Data quality</span><svg><use href="#i-check"/></svg></div><strong id="qualityValue">—</strong><div class="quality-track"><i id="qualityTrack"></i></div><p>Readings without quality flags</p></article>
+      <article class="stat-card findings-stat"><div class="stat-top"><span>Open findings</span><svg class="orange"><use href="#i-alert"/></svg></div><strong id="anomalyCount">—</strong><p id="anomalySummary">Analyzing readings</p></article>
       <article class="stat-card"><div class="stat-top"><span>Readings analyzed</span><svg><use href="#i-wave"/></svg></div><strong id="readingCount">—</strong><p id="readingSummary">Across all three sensors</p></article>
     </section>
 
     <section class="analysis-grid">
       <article class="panel signal-panel" id="signalPanel">
-        <div class="panel-heading"><div><p class="eyebrow">SIGNAL EXPLORER</p><h2>Every reading tells a story</h2><p id="chartStation">Loading station</p></div><span class="subtle-pill" id="intervalBadge">10-min intervals</span></div>
-        <div class="chart-controls"><div class="metric-tabs" aria-label="Weather metric"><button data-metric="temperature" class="active" aria-pressed="true">Temperature</button><button data-metric="humidity" aria-pressed="false">Humidity</button><button data-metric="wind" aria-pressed="false">Wind</button></div><label class="compare-control"><input type="checkbox" id="compareToggle">Peer comparison</label></div>
+        <div class="panel-heading"><div><p class="eyebrow">OBSERVE & COMPARE</p><h2>Sensor signals</h2><p id="chartStation">Loading station</p></div><span class="subtle-pill" id="intervalBadge">10-min intervals</span></div>
+        <div class="chart-controls"><div class="metric-tabs" aria-label="Weather metric"><button data-metric="temperature" class="active" aria-pressed="true"><svg><use href="#i-temp"/></svg>Temperature</button><button data-metric="humidity" aria-pressed="false"><svg><use href="#i-drop"/></svg>Humidity</button><button data-metric="wind" aria-pressed="false"><svg><use href="#i-wind"/></svg>Wind</button></div><label class="compare-control"><input type="checkbox" id="compareToggle">Compare peers</label></div>
         <div class="reading-strip"><div><span id="metricName">Temperature</span><strong id="metricValue">—</strong></div><div><span>Window average</span><b id="metricAverage">—</b></div><div><span>Flagged readings</span><b class="orange" id="flaggedReadings">—</b></div></div>
         <div class="chart-wrap"><svg id="chart" viewBox="0 0 900 290" role="img" aria-label="Weather sensor chart"></svg><div class="chart-tooltip" id="chartTooltip" hidden></div></div>
         <div class="chart-bottom"><div class="legend"><span><i class="observed-key"></i>Observed</span><span><i class="expected-key"></i>Expected band</span><span><i class="anomaly-key"></i>Flagged</span><span id="peerLegend" hidden><i class="peer-key"></i>Peer median</span></div><span id="chartRange"></span></div>
       </article>
 
       <article class="panel findings-panel" id="findingsSection">
-        <div class="panel-heading"><div><p class="eyebrow">REVIEW QUEUE</p><h2>Findings <span class="count-badge" id="findingsCount">0</span></h2><p>Network-wide · select to investigate</p></div><svg class="panel-icon"><use href="#i-alert"/></svg></div>
+        <div class="panel-heading"><div><p class="eyebrow">NEEDS YOUR ATTENTION</p><h2>Findings <span class="count-badge" id="findingsCount">0</span></h2><p>Prioritized across the network</p></div><svg class="panel-icon"><use href="#i-alert"/></svg></div>
         <div class="findings-filters"><select id="severityFilter" aria-label="Filter by severity"><option value="all">All severities</option><option value="high">High priority</option><option value="medium">Medium priority</option></select><select id="statusFilter" aria-label="Filter by review status"><option value="open">Open</option><option value="all">All statuses</option><option value="acknowledged">Acknowledged</option><option value="resolved">Resolved</option></select></div>
         <div id="alerts" class="alerts"></div>
         <div class="panel-foot"><span id="queueSummary"></span><span class="hint">Scores are statistical, not probabilities.</span></div>
@@ -66,7 +78,7 @@
     </section>
 
     <section class="panel station-panel" id="stationSection">
-      <div class="panel-heading"><div><p class="eyebrow">THE FIELD NETWORK</p><h2>Station health</h2><p>Quality across temperature, humidity, and wind</p></div><label class="search-box"><span class="sr-only">Search stations</span><input id="stationSearch" type="search" placeholder="Search station or location…"></label></div>
+      <div class="panel-heading"><div><p class="eyebrow">CONNECTED STATIONS</p><h2>Your network, at a glance</h2><p>Temperature, humidity, and wind quality by station</p></div><label class="search-box"><span class="sr-only">Search stations</span><svg><use href="#i-search"/></svg><input id="stationSearch" type="search" placeholder="Find a station…"></label></div>
       <div class="table-scroll"><table><thead><tr><th scope="col">Station / location</th><th scope="col">Quality state</th><th scope="col">Data quality</th><th scope="col">Open findings</th><th scope="col">Latest packet</th><th scope="col"><span class="sr-only">Explore</span></th></tr></thead><tbody id="stationList"></tbody></table></div><div class="table-empty" id="stationEmpty" hidden>No stations match your search.</div>
     </section>
     <footer class="page-footer"><p id="dataNote">Demo telemetry · Statistical quality checks · Not a trained forecast model</p><span id="lastScan"></span><button id="resetDemo" class="link-button" hidden>Return to demo data</button></footer>

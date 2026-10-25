@@ -59,9 +59,12 @@ function renderSummary() {
   const noData = analysis.stations.filter(s => !s.total).length;
   $('#stationSummary').textContent = `${stations.length - affected.size - noData} clear · ${affected.size} need review${noData ? ` · ${noData} no data` : ''}`;
   $('#anomalyCount').textContent = String(open.length).padStart(2, '0');
+  $('#navFindingsCount').textContent = open.length;
   $('#anomalySummary').textContent = `${high} high priority · ${open.length - high} medium`;
   $('#qualityValue').textContent = `${quality.toFixed(1)}%`;
   $('#qualityTrack').style.width = `${quality}%`;
+  document.documentElement.style.setProperty('--quality', quality);
+  $('#sidebarNetwork').textContent = `${stations.length} stations · 3 sensor channels`;
   $('#readingCount').textContent = formatNumber(analysis.total);
   $('#readingSummary').textContent = `${formatNumber(analysis.total - analysis.valid)} missing · ${$('#timeRange').value}-hour window`;
   $('#sourceBadge').textContent = dataset.source === 'demo' ? 'Demo data' : 'Imported CSV';
@@ -87,10 +90,14 @@ function drawChart(metric = activeMetric) {
   selectedChartIndex = null;
   $('#chartTooltip').hidden = true;
   const svg = $('#chart');
+  svg.setAttribute('data-metric', metric);
+  const chartWidth = Math.max(340, Math.min(900, svg.getBoundingClientRect().width || 900));
+  const chartHeight = chartWidth < 620 ? 250 : 290;
+  svg.setAttribute('viewBox', `0 0 ${chartWidth} ${chartHeight}`);
   const values = makeSeries(metric).filter(Number.isFinite);
   const latest = points.at(-1)?.value;
   $('#metricName').textContent = config.label;
-  $('#metricValue').textContent = Number.isFinite(latest) ? `${latest.toFixed(1)}${config.unit}` : 'No reading';
+  $('#metricValue').innerHTML = Number.isFinite(latest) ? `${latest.toFixed(1)}<span class="metric-unit">${esc(config.unit)}</span>` : 'No reading';
   $('#metricAverage').textContent = values.length ? `${(values.reduce((a, b) => a + b, 0) / values.length).toFixed(1)}${config.unit}` : '—';
   $('#flaggedReadings').textContent = points.filter(p => p.type).length;
   $('#chartStation').textContent = `${station.id} · ${station.name}`;
@@ -99,7 +106,7 @@ function drawChart(metric = activeMetric) {
   const peers = stations.filter(s => s.id !== selectedStation);
   $('#peerLegend').hidden = !compare;
   if (!points.length) {
-    svg.innerHTML = '<text x="450" y="145" text-anchor="middle">No readings in this analysis window.</text>';
+    svg.innerHTML = `<text x="${chartWidth / 2}" y="${chartHeight / 2}" text-anchor="middle">No readings in this analysis window.</text>`;
     $('#chartRange').textContent = ''; return;
   }
   const peerMaps = peers.map(s => new Map(analysis.series[s.id][metric].map(p => [p.timestamp, p.value])));
@@ -109,7 +116,7 @@ function drawChart(metric = activeMetric) {
   const maxValue = extents.length ? Math.max(...extents) : 10;
   const padding = Math.max((maxValue - minValue) * 0.1, 1);
   const min = minValue - padding, max = maxValue + padding;
-  const left = 48, right = 17, top = 24, bottom = 34, width = 900, height = 290;
+  const left = 48, right = 17, top = 24, bottom = 34, width = chartWidth, height = chartHeight;
   const minTime = points[0].timestamp;
   const maxTime = Math.max(points.at(-1).timestamp, minTime + 1);
   const x = t => left + (t - minTime) / (maxTime - minTime) * (width - left - right);
@@ -118,8 +125,9 @@ function drawChart(metric = activeMetric) {
     const value = max - i / 4 * (max - min); const gy = y(value);
     return `<line class="grid-line" x1="${left}" y1="${gy}" x2="${width - right}" y2="${gy}"/><text x="${left - 10}" y="${gy + 4}" text-anchor="end">${value.toFixed(metric === 'wind' ? 1 : 0)}</text>`;
   }).join('');
-  const ticks = Array.from({ length: 6 }, (_, i) => {
-    const time = minTime + (maxTime - minTime) * i / 5;
+  const tickCount = width < 500 ? 4 : 6;
+  const ticks = Array.from({ length: tickCount }, (_, i) => {
+    const time = minTime + (maxTime - minTime) * i / (tickCount - 1);
     return `<text x="${x(time)}" y="${height - 8}" text-anchor="middle">${formatTime(time)}</text>`;
   }).join('');
   // Split expected-band polygons at missing values as well as observed paths.
@@ -144,11 +152,13 @@ function drawChart(metric = activeMetric) {
     const tip = $('#chartTooltip'); tip.innerHTML = `${formatDate(point.timestamp)} · ${formatTime(point.timestamp)}<br><strong>${esc(value)}</strong>${point.type ? `<br>${esc(point.type)}` : ''}`;
     tip.hidden = false;
     const container = $('.chart-wrap').getBoundingClientRect();
-    const px = pointerX ?? x(point.timestamp) / 900 * container.width;
+    const px = pointerX ?? x(point.timestamp) / width * container.width;
     tip.style.left = `${Math.max(8, Math.min(px + 12, container.width - 185))}px`; tip.style.top = '8px';
   }
   hit.addEventListener('pointermove', event => {
-    const rect = svg.getBoundingClientRect(); const coordinate = (event.clientX - rect.left) / rect.width * 900;
+    const rect = svg.getBoundingClientRect();
+    const pointer = svg.createSVGPoint(); pointer.x = event.clientX; pointer.y = event.clientY;
+    const coordinate = pointer.matrixTransform(svg.getScreenCTM().inverse()).x;
     const target = minTime + (coordinate - left) / (width - left - right) * (maxTime - minTime);
     let closest = 0; points.forEach((p, i) => { if (Math.abs(p.timestamp - target) < Math.abs(points[closest].timestamp - target)) closest = i; });
     explore(closest, event.clientX - rect.left);
@@ -164,7 +174,7 @@ function renderAlerts() {
   const visible = anomalies.filter(e => (severity === 'all' || e.severity === severity) && (status === 'all' || (status === 'open' ? reviewStatus(e) !== 'resolved' : reviewStatus(e) === status)));
   $('#findingsCount').textContent = visible.length;
   $('#queueSummary').textContent = `${visible.length} findings · ${analysis.stations.filter(s => anomalies.some(e => e.stationId === s.id)).length} stations with flags`;
-  $('#alerts').innerHTML = visible.length ? visible.map(e => `<button class="alert ${e.severity}" data-event="${esc(e.id)}" aria-label="Investigate ${esc(e.type)} at ${esc(e.stationName)}"><span class="alert-indicator">${icon(e.type === 'Missing data' ? 'wave' : 'alert')}</span><span class="alert-content"><strong>${esc(e.type)} <span class="alert-time">· ${esc(metricConfig[e.metric].label)}</span></strong><small>${esc(e.stationId)} · ${esc(e.stationName)}</small><span class="event-tags"><span class="${e.severity}">${e.severity === 'high' ? 'High priority' : 'Medium'}</span><span>${duration(e)}</span>${reviewStatus(e) !== 'open' ? `<span>${reviewStatus(e)}</span>` : ''}</span></span><span class="alert-time">${formatTime(e.start)}</span></button>`).join('') : `<div class="empty-state">${icon('check')}<strong>No matching findings</strong><p>${anomalies.length ? 'Try another severity or review status.' : 'The selected window is clear at this sensitivity.'}</p></div>`;
+  $('#alerts').innerHTML = visible.length ? visible.map(e => `<button class="alert ${e.severity}" data-event="${esc(e.id)}" aria-label="Investigate ${esc(e.type)} at ${esc(e.stationName)}"><span class="alert-indicator">${icon(e.type === 'Missing data' ? 'wave' : 'alert')}</span><span class="alert-content"><strong>${esc(e.type)}</strong><small>${esc(e.stationId)} · ${esc(e.stationName)}</small><span class="event-tags"><span class="${e.severity}">${e.severity === 'high' ? 'High priority' : 'Medium'}</span><span>${esc(metricConfig[e.metric].label)}</span>${reviewStatus(e) !== 'open' ? `<span>${reviewStatus(e)}</span>` : ''}</span></span><span class="alert-meta"><time>${formatTime(e.start)}</time>${icon('chevron')}</span></button>`).join('') : `<div class="empty-state">${icon('check')}<strong>No matching findings</strong><p>${anomalies.length ? 'Try another severity or review status.' : 'The selected window is clear at this sensitivity.'}</p></div>`;
 }
 function renderStations() {
   const search = $('#stationSearch').value.trim().toLowerCase();
@@ -262,4 +272,21 @@ $('#sampleButton').addEventListener('click', () => {
 $('#resetDemo').addEventListener('click', () => { dataset = Engine.makeDemo(); stations = dataset.stations; selectedStation = stations[0].id; $('#stationSearch').value = ''; fillStations(); runAnalysis(); showToast('Demo network restored'); });
 document.querySelectorAll('[data-close]').forEach(button => button.addEventListener('click', () => document.getElementById(button.dataset.close).close()));
 document.querySelectorAll('dialog').forEach(dialog => dialog.addEventListener('click', event => { if (event.target === dialog) { const rect = dialog.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dialog.close(); } }));
+const sectionNames = { main: 'Overview', signalPanel: 'Signal explorer', findingsSection: 'Findings', stationSection: 'Station network' };
+function highlightSection(id) {
+  document.querySelectorAll('.sidebar-nav a').forEach(link => {
+    const active = link.dataset.section === id;
+    link.classList.toggle('active', active);
+    if (active) link.setAttribute('aria-current', 'location');
+    else link.removeAttribute('aria-current');
+  });
+  $('#currentSectionLabel').textContent = sectionNames[id] || 'Overview';
+}
+window.addEventListener('hashchange', () => highlightSection(location.hash.slice(1)));
+highlightSection(location.hash.slice(1) || 'main');
+let chartResizeTimer;
+window.addEventListener('resize', () => {
+  clearTimeout(chartResizeTimer);
+  chartResizeTimer = setTimeout(() => { if (analysis) drawChart(); }, 100);
+});
 applyTheme(); fillStations(); runAnalysis();
