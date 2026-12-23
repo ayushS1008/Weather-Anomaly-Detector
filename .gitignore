@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+.DS_Store
+.sites-runtime/
+.env
+.pytest_cache/
+weather.db
+weather.db-*
+data/
