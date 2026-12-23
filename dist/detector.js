@@ -221,5 +221,51 @@
   function datasetCSV(dataset) {
     return toCSV([['timestamp', 'station_id', 'station_name', 'temperature', 'humidity', 'wind'], ...dataset.stations.flatMap(s => s.readings.map(r => [new Date(r.timestamp).toISOString(), s.id, s.name, r.temperature, r.humidity, r.wind]))]);
   }
-  return { METRICS, THRESHOLDS, median, fingerprint, makeDemo, analyzeSeries, analyzeDataset, parseCSV, toCSV, datasetCSV };
+
+  // Overlay the server's Isolation Forest flags on the deterministic analysis.
+  // ML findings use the same event shape so review status, filters, dialogs, and
+  // report export work without a separate workflow.
+  function mergeMl(analysis, ml) {
+    const flags = new Map();
+    const flagList = Array.isArray(ml?.flags) ? ml.flags : [];
+    flagList.forEach(flag => {
+      if (flag && typeof flag.stationId === 'string' && Number.isFinite(flag.timestamp)) flags.set(`${flag.stationId}:${flag.timestamp}`, flag);
+    });
+    let flaggedTotal = 0;
+    analysis.stations.forEach(station => {
+      let stationFlagged = 0;
+      const stationSeries = analysis.series[station.id] || {};
+      Object.keys(METRICS).forEach(metric => {
+        (stationSeries[metric] || []).forEach(point => {
+          const flag = flags.get(`${station.id}:${point.timestamp}`);
+          if (flag && Array.isArray(flag.metrics) && flag.metrics.includes(metric)) {
+            point.ml = true;
+            point.mlScore = Number.isFinite(flag.score) ? flag.score : null;
+          }
+          if (point.type || point.ml) stationFlagged++;
+        });
+      });
+      station.flagged = stationFlagged;
+      station.quality = station.total ? (station.total - stationFlagged) / station.total * 100 : 0;
+      flaggedTotal += stationFlagged;
+    });
+    analysis.flagged = flaggedTotal;
+    const mlFindings = ml && ml.available && Array.isArray(ml.findings)
+      ? ml.findings.filter(item => item && item.end > analysis.start && item.start <= analysis.end).map(item => ({ ...item, source: 'ml' }))
+      : [];
+    if (mlFindings.length) {
+      analysis.events = [...analysis.events, ...mlFindings].sort((a, b) => (a.severity === 'high' ? 0 : 1) - (b.severity === 'high' ? 0 : 1) || b.end - a.end);
+    }
+    analysis.ml = {
+      available: Boolean(ml?.available),
+      trained: Boolean(ml?.trained),
+      model: ml?.model || null,
+      samples: Number.isFinite(ml?.samples) ? ml.samples : 0,
+      minSamples: Number.isFinite(ml?.minSamples) ? ml.minSamples : null,
+      reason: ml?.reason || null,
+      stations: ml?.stations || {}
+    };
+    return analysis;
+  }
+  return { METRICS, THRESHOLDS, median, fingerprint, makeDemo, analyzeSeries, analyzeDataset, parseCSV, toCSV, datasetCSV, mergeMl };
 });

@@ -1,5 +1,14 @@
 # JavaScript dashboard upgrade
 
+## IMD AWS live monitoring
+
+- Added an optional Flask backend that authenticates with IMD's registered account JWT and IP-bound API key, refreshes short-lived tokens automatically, retries transient failures, and normalizes official AWS/ARG records into the dashboard's timestamp, temperature, humidity, and wind schema.
+- Added SQLite history with deduplicated station observations, per-station connection status, last-success timestamps, and failure details that never delete good readings.
+- Added per-station scikit-learn Isolation Forest scoring over sensor levels, local robust deviations, rates of change, missing-channel indicators, and time-of-day context. ML flags overlay the chart and join the existing review queue as explainable findings.
+- Added IMD Live mode with 15-minute foreground and background refresh, a live connection banner, countdown, manual refresh, partial/total failure handling, last-updated status, and automatic in-app notifications for new anomalies.
+- Preserved demo and CSV modes, existing detector APIs, CSV export/import, local review actions, charts, filters, responsive layout, and dark theme. Reports now include a detector column.
+- Documented static-public-IP deployment, environment variables, unit/timestamp assumptions, API routes, and verification commands.
+
 ## Signal-first visual upgrade
 
 - Made the chart the focal point with a larger dark plotting surface and a data-driven anomaly annotation.

@@ -80,3 +80,33 @@ test('station IDs matching object property names are analyzed safely', () => {
   const result = E.analyzeDataset(dataset);
   assert.equal(result.series.__proto__.temperature.length, 144);
 });
+test('Isolation Forest flags overlay chart points, findings, and quality counts', () => {
+  const dataset = E.makeDemo(baseTime);
+  const analysis = E.analyzeDataset(dataset, { hours: 24 });
+  const points = analysis.series['AWS-063'].temperature;
+  const target = points.at(-3);
+  const beforeQuality = analysis.stations.find(s => s.id === 'AWS-063').quality;
+  E.mergeMl(analysis, {
+    available: true, trained: true, model: 'IsolationForest', samples: 288,
+    flags: [{ stationId: 'AWS-063', timestamp: target.timestamp, metrics: ['temperature'], score: 0.42 }],
+    findings: [{ id: 'imd-live:AWS-063:temperature:ML outlier:' + target.timestamp, stationId: 'AWS-063', stationName: 'Mumbai Coast', metric: 'temperature', type: 'ML outlier', severity: 'high', start: target.timestamp, end: target.timestamp, count: 1, score: 0.42 }]
+  });
+  assert.equal(target.ml, true);
+  assert.equal(target.mlScore, 0.42);
+  assert.ok(analysis.events.some(e => e.source === 'ml' && e.id.endsWith(String(target.timestamp))));
+  assert.ok(analysis.stations.find(s => s.id === 'AWS-063').quality < beforeQuality);
+  assert.equal(analysis.ml.trained, true);
+});
+test('ML findings outside the selected window are excluded and unavailable ML is harmless', () => {
+  const analysis = E.analyzeDataset(E.makeDemo(baseTime), { hours: 6 });
+  const before = analysis.events.length;
+  E.mergeMl(analysis, {
+    available: true, trained: true,
+    flags: [],
+    findings: [{ id: 'old', stationId: 'AWS-042', stationName: 'Pune East', metric: 'temperature', type: 'ML outlier', severity: 'high', start: analysis.start - 1000, end: analysis.start - 500, count: 1, score: 0.4 }]
+  });
+  assert.equal(analysis.events.length, before);
+  const unavailable = E.mergeMl(E.analyzeDataset(E.makeDemo(baseTime)), { available: false, trained: false, reason: 'not installed' });
+  assert.equal(unavailable.ml.available, false);
+  assert.match(unavailable.ml.reason, /not installed/);
+});
