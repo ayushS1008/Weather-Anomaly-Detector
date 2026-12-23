@@ -87,7 +87,7 @@ function runAnalysis(notify = false) {
   if (dataset.source === 'imd') Engine.mergeMl(analysis, liveMl);
   anomalies = analysis.events;
   renderSummary(); drawChart(activeMetric); renderAlerts(); renderStations();
-  $('#lastScan').textContent = `Analyzed ${formatTime(Date.now())} · ${dataset.source === 'imd' ? 'statistical + Isolation Forest' : settings.sensitivity}`;
+  $('#lastScan').textContent = `Analyzed ${formatTime(Date.now())} · ${dataset.source === 'imd' ? 'statistical + Isolation Forest' : dataset.source === 'open-meteo' ? 'statistical · Open-Meteo model' : settings.sensitivity}`;
   if (notify) showToast(`Analysis complete · ${anomalies.length} findings across ${stations.length} stations`);
 }
 function renderSummary() {
@@ -111,13 +111,16 @@ function renderSummary() {
   $('#priorityTotal').textContent = `${high} high priority`;
   $('#priorityTotal').hidden = high === 0;
   const isLive = dataset.source === 'imd';
+  const isOpenMeteo = dataset.source === 'open-meteo';
   const mlSummary = !analysis.ml?.available ? 'Isolation Forest unavailable' : analysis.ml.trained ? 'Statistical + Isolation Forest' : `ML warming up (${analysis.ml.samples}/${analysis.ml.minSamples || 32})`;
-  $('#sourceBadge').textContent = isLive ? 'IMD AWS live' : dataset.source === 'demo' ? 'Demo data' : 'Imported CSV';
-  $('#sourceDot').className = `source-dot${isLive ? (liveStatus?.lastRefreshOk === false ? ' warn' : ' live') : ''}`;
-  $('#sidebarProcessing').textContent = isLive ? (liveStatus?.schedulerEnabled ? 'Collected by the secure backend' : 'Synced via secure backend') : 'Processed on your device';
+  $('#sourceBadge').textContent = isLive ? 'IMD AWS live' : isOpenMeteo ? 'Open-Meteo live' : dataset.source === 'demo' ? 'Demo data' : 'Imported CSV';
+  $('#sourceDot').className = `source-dot${isLive ? (liveStatus?.lastRefreshOk === false ? ' warn' : ' live') : isOpenMeteo ? ' live om' : ''}`;
+  $('#sidebarProcessing').textContent = isLive ? (liveStatus?.schedulerEnabled ? 'Collected by the secure backend' : 'Synced via secure backend') : isOpenMeteo ? 'Fetched in your browser' : 'Processed on your device';
   $('#dataNote').textContent = isLive
     ? `IMD AWS observations · ${mlSummary} · Unusual readings need operator review`
-    : `${dataset.source === 'demo' ? 'Simulated telemetry' : 'Imported telemetry · session only'} · Statistical quality checks · Not a trained forecast model`;
+    : isOpenMeteo
+      ? 'Open-Meteo modelled weather · Statistical quality checks · Not station observations'
+      : `${dataset.source === 'demo' ? 'Simulated telemetry' : 'Imported telemetry · session only'} · Statistical quality checks · Not a trained forecast model`;
   $('#resetDemo').hidden = dataset.source === 'demo';
   $('#dateStamp').innerHTML = `<strong>${esc(new Date(analysis.end).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }))}</strong>Data through ${formatTime(analysis.end)} · local time`;
   renderLiveUi();
@@ -291,10 +294,12 @@ function exportReport() {
 }
 $('#scanButton').addEventListener('click', event => {
   if (dataset.source === 'imd') { refreshLive(); return; }
+  if (dataset.source === 'open-meteo') { refreshOpenMeteo(); return; }
   setScanBusy(true, 'Analyzing…');
   setTimeout(() => { try { runAnalysis(true); } finally { setScanBusy(false); } }, 100);
 });
 $('#liveButton').addEventListener('click', () => refreshLive());
+$('#openMeteoButton').addEventListener('click', () => refreshOpenMeteo());
 $('.metric-tabs').addEventListener('click', event => { const button = event.target.closest('[data-metric]'); if (button) { activeMetric = button.dataset.metric; updateMetricTabs(); drawChart(); } });
 $('#stationSelect').addEventListener('change', event => { selectedStation = event.target.value; drawChart(); renderStations(); });
 $('#timeRange').addEventListener('change', () => runAnalysis());
@@ -326,13 +331,14 @@ $('#csvFile').addEventListener('change', async event => {
 $('#confirmImport').addEventListener('click', () => {
   if (!pendingImport) return;
   leaveLiveMode();
+  leaveOpenMeteoMode();
   dataset = pendingImport; pendingImport = null; stations = dataset.stations; selectedStation = stations[0].id; $('#stationSearch').value = ''; $('#severityFilter').value = 'all'; $('#statusFilter').value = 'open'; fillStations(); runAnalysis(); $('#importDialog').close(); showToast('CSV loaded and analyzed in this browser session');
 });
 $('#sampleButton').addEventListener('click', () => {
   const sample = { ...dataset, stations: [Engine.makeDemo().stations[0]] };
   download('weather-station-sample.csv', Engine.datasetCSV(sample));
 });
-$('#resetDemo').addEventListener('click', () => { leaveLiveMode(); dataset = Engine.makeDemo(); stations = dataset.stations; selectedStation = stations[0].id; $('#stationSearch').value = ''; fillStations(); runAnalysis(); showToast('Demo network restored'); });
+$('#resetDemo').addEventListener('click', () => { leaveLiveMode(); leaveOpenMeteoMode(); dataset = Engine.makeDemo(); stations = dataset.stations; selectedStation = stations[0].id; $('#stationSearch').value = ''; fillStations(); runAnalysis(); showToast('Demo network restored'); });
 document.querySelectorAll('[data-close]').forEach(button => button.addEventListener('click', () => document.getElementById(button.dataset.close).close()));
 document.querySelectorAll('dialog').forEach(dialog => dialog.addEventListener('click', event => { if (event.target === dialog) { const rect = dialog.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dialog.close(); } }));
 const sectionNames = { main: 'Overview', signalPanel: 'Signal explorer', findingsSection: 'Findings', stationSection: 'Station network' };
@@ -353,4 +359,4 @@ window.addEventListener('resize', () => {
   chartResizeTimer = setTimeout(() => { if (analysis) drawChart(); }, 100);
 });
 applyTheme(); fillStations(); runAnalysis(); initLive();
-setInterval(() => { if (dataset.source === 'imd' && !liveLoading) renderLiveUi(); }, 30000);
+setInterval(() => { if ((dataset.source === 'imd' || dataset.source === 'open-meteo') && !liveLoading) renderLiveUi(); }, 30000);

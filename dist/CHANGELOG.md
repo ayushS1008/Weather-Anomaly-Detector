@@ -1,5 +1,12 @@
 # JavaScript dashboard upgrade
 
+## Minimal Open-Meteo live mode
+
+- Added **dist/openmeteo.js**, the single new file required for a browser-only live weather mode with no backend, API key, or environment configuration.
+- Fetches two prior days of hourly model history and current conditions from Open-Meteo for editable New Delhi, Mumbai, and Pune coordinates, converts readings into the existing timestamp/temperature/humidity/wind schema, and filters future forecast hours.
+- Reuses the existing statistical anomaly detector and review workflow, with a 15-minute in-browser refresh, countdown, manual refresh, partial-location warning, and automatic notifications for new findings.
+- Clearly labels Open-Meteo readings as modelled weather rather than automatic weather station observations. IMD Live and its optional backend remain available separately.
+
 ## IMD AWS live monitoring
 
 - Added an optional Flask backend that authenticates with IMD's registered account JWT and IP-bound API key, refreshes short-lived tokens automatically, retries transient failures, and normalizes official AWS/ARG records into the dashboard's timestamp, temperature, humidity, and wind schema.

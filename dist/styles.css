@@ -762,6 +762,8 @@ body.dark .quality-orbit svg { color: #c2e4cd; }
 }
 
 /* IMD AWS live mode */
+.source-dot.live { background: #58c7a4; box-shadow: 0 0 0 3px #58c7a422; }
+.source-dot.live.om { background: #54b9db; box-shadow: 0 0 0 3px #54b9db24; }
 .live-button .live-indicator { width: 8px; height: 8px; border-radius: 50%; background: #9aa9a8; box-shadow: 0 0 0 3px #9aa9a815; flex: 0 0 auto; }
 .live-button.ready .live-indicator { background: #1b9b83; box-shadow: 0 0 0 3px #1b9b831c; }
 .live-button.needs-setup .live-indicator { background: var(--orange); box-shadow: 0 0 0 3px #b569251c; }

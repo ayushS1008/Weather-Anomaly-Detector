@@ -7,17 +7,24 @@ function liveRefreshInterval() {
 function formatLiveMoment(timestamp) {
   return Number.isFinite(timestamp) ? formatDate(timestamp) + ' ' + formatTime(timestamp) : '';
 }
+function scanActionLabel() {
+  if (dataset.source === 'imd') return 'Refresh IMD';
+  if (dataset.source === 'open-meteo') return 'Refresh Open-Meteo';
+  return 'Run analysis';
+}
 function setScanBusy(busy, label = '') {
   const button = $('#scanButton');
   const liveButton = $('#liveButton');
+  const openMeteoButton = $('#openMeteoButton');
   button.disabled = busy;
   liveButton.disabled = busy;
+  if (openMeteoButton) openMeteoButton.disabled = busy;
   if (busy) {
     button.setAttribute('aria-busy', 'true');
     button.querySelector('span').textContent = label;
   } else {
     button.removeAttribute('aria-busy');
-    button.querySelector('span').textContent = dataset.source === 'imd' ? 'Refresh IMD' : 'Run analysis';
+    button.querySelector('span').textContent = scanActionLabel();
   }
 }
 function renderLiveSourceState() {
@@ -35,7 +42,7 @@ function renderLiveSourceState() {
   else if (liveBackendAvailable && !liveStatus?.configured) label.textContent = 'IMD setup needed';
   else label.textContent = 'IMD Live';
   const scanButton = $('#scanButton');
-  if (!liveLoading && scanButton && !scanButton.disabled) scanButton.querySelector('span').textContent = active ? 'Refresh IMD' : 'Run analysis';
+  if (!liveLoading && scanButton && !scanButton.disabled) scanButton.querySelector('span').textContent = scanActionLabel();
   if (!liveBackendAvailable) button.title = 'Start the Flask backend to enable IMD AWS live mode.';
   else if (!liveStatus?.configured) button.title = 'Backend is missing: ' + ((liveStatus?.missing || []).join(', ') || 'IMD credentials');
   else button.title = active ? 'Fetch the latest IMD AWS observations now.' : 'Fetch IMD AWS observations from the secure backend.';
@@ -47,15 +54,21 @@ function nextRefreshText() {
 }
 function renderLiveUi() {
   renderLiveSourceState();
+  if (typeof renderOpenMeteoUi === 'function') {
+    renderOpenMeteoUi();
+    if (dataset.source === 'open-meteo') return;
+  }
   const banner = $('#liveBanner');
   if (!banner) return;
   if (dataset.source !== 'imd') {
-    if (!liveNotice) { banner.hidden = true; return; }
+    const openMeteoNotice = typeof getOpenMeteoNotice === 'function' ? getOpenMeteoNotice() : null;
+    const notice = openMeteoNotice || liveNotice;
+    if (!notice) { banner.hidden = true; return; }
     banner.hidden = false;
-    banner.className = 'live-banner ' + (liveNotice.kind || 'info');
-    $('#liveBannerLabel').textContent = liveNotice.label || 'IMD Live';
-    $('#liveBannerMessage').textContent = liveNotice.message || '';
-    $('#liveBannerMeta').textContent = liveNotice.meta || '';
+    banner.className = 'live-banner ' + (notice.kind || 'info');
+    $('#liveBannerLabel').textContent = notice.label || 'Live weather';
+    $('#liveBannerMessage').textContent = notice.message || '';
+    $('#liveBannerMeta').textContent = notice.meta || '';
     return;
   }
   const status = liveStatus || {};
@@ -120,6 +133,7 @@ async function refreshLive({ automatic = false } = {}) {
     const incoming = payload.dataset;
     const adopted = incoming && Array.isArray(incoming.stations) && incoming.stations.length > 0;
     if (adopted) {
+      if (typeof leaveOpenMeteoMode === 'function') leaveOpenMeteoMode();
       dataset = { ...incoming, id: incoming.id || 'imd-live', source: 'imd', label: incoming.label || 'IMD AWS observations' };
       stations = dataset.stations;
       if (!stations.some(station => station.id === selectedStation)) selectedStation = stations[0].id;

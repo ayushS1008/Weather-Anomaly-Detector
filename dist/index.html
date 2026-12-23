@@ -7,10 +7,11 @@
   <meta name="theme-color" content="#087f73">
   <title>Weather Anomaly Detector</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23087f73'/%3E%3Cpath d='M11 35h10l6-15 9 27 6-17 4 5h7' fill='none' stroke='white' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="./styles.css?v=6">
-  <script src="./detector.js?v=6" defer></script>
-  <script src="./live.js?v=6" defer></script>
-  <script src="./app.js?v=6" defer></script>
+  <link rel="stylesheet" href="./styles.css?v=7">
+  <script src="./detector.js?v=7" defer></script>
+  <script src="./live.js?v=7" defer></script>
+  <script src="./openmeteo.js?v=7" defer></script>
+  <script src="./app.js?v=7" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to dashboard</a>
@@ -23,6 +24,7 @@
     <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5"/></symbol>
     <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M4 16v5h16v-5"/></symbol>
     <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.5 7a8 8 0 0 1 13 0L20 12M4 12l1.5 5a8 8 0 0 0 13 0"/></symbol>
+    <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 .7-7.94A6 6 0 0 0 6.1 9.4 4.4 4.4 0 0 0 7 18Z"/></symbol>
     <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
     <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5"/></symbol>
@@ -48,7 +50,7 @@
   <header class="app-header"><div class="breadcrumb"><span>Workspace</span><svg><use href="#i-chevron"/></svg><strong id="currentSectionLabel">Overview</strong></div><div class="header-right"><div class="date-stamp" id="dateStamp"></div><button class="icon-button" id="themeButton" aria-label="Switch to dark theme" title="Switch theme"><svg><use href="#i-moon"/></svg></button></div></header>
 
   <main id="main">
-    <div class="page-heading"><div><h1>Network overview</h1><p class="subtitle">Review sensor quality across your station network.</p></div><div class="toolbar-actions"><button class="secondary-button" id="importButton"><svg><use href="#i-upload"/></svg>Import CSV</button><button class="secondary-button" id="exportButton"><svg><use href="#i-download"/></svg>Export report</button><button class="secondary-button live-button" id="liveButton" title="Connect to the IMD AWS live backend"><i class="live-indicator" aria-hidden="true"></i><span>IMD Live</span></button><button class="primary-button" id="scanButton"><svg><use href="#i-refresh"/></svg><span>Run analysis</span></button></div></div>
+    <div class="page-heading"><div><h1>Network overview</h1><p class="subtitle">Review sensor quality across your station network.</p></div><div class="toolbar-actions"><button class="secondary-button" id="importButton"><svg><use href="#i-upload"/></svg>Import CSV</button><button class="secondary-button" id="exportButton"><svg><use href="#i-download"/></svg>Export report</button><button class="secondary-button live-button om-button" id="openMeteoButton" title="Fetch Open-Meteo modelled weather directly in this browser"><i class="live-indicator" aria-hidden="true"></i><span>Open-Meteo Live</span></button><button class="secondary-button live-button" id="liveButton" title="Connect to the IMD AWS live backend"><i class="live-indicator" aria-hidden="true"></i><span>IMD Live</span></button><button class="primary-button" id="scanButton"><svg><use href="#i-refresh"/></svg><span>Run analysis</span></button></div></div>
     <div class="workspace-toolbar">
       <div class="toolbar-filters"><label>Station<select id="stationSelect" aria-label="Select station"></select></label><label>Analysis window<select id="timeRange"><option value="24">Last 24 hours</option><option value="48">Last 48 hours</option><option value="6">Last 6 hours</option></select></label></div>
       <p class="window-context" id="windowContext"></p>

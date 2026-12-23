@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const E = require('../dist/detector.js');
+const OM = require('../dist/openmeteo.js');
 const baseTime = Date.UTC(2026, 9, 25);
 const rows = (values, interval = 600000) => values.map((value, i) => ({ timestamp: baseTime + i * interval, temperature: value, humidity: 60 + Math.sin(i), wind: 4 + Math.sin(i) }));
 
@@ -109,4 +110,44 @@ test('ML findings outside the selected window are excluded and unavailable ML is
   const unavailable = E.mergeMl(E.analyzeDataset(E.makeDemo(baseTime)), { available: false, trained: false, reason: 'not installed' });
   assert.equal(unavailable.ml.available, false);
   assert.match(unavailable.ml.reason, /not installed/);
+});
+test('Open-Meteo request uses public model endpoint, m/s wind, UTC epoch time, and prior history', () => {
+  const location = OM.OPEN_METEO_LOCATIONS[0];
+  const url = new URL(OM.buildOpenMeteoUrl(location));
+  assert.equal(url.origin + url.pathname, 'https://api.open-meteo.com/v1/forecast');
+  assert.equal(url.searchParams.get('latitude'), '28.6139');
+  assert.equal(url.searchParams.get('longitude'), '77.209');
+  assert.equal(url.searchParams.get('hourly'), 'temperature_2m,relative_humidity_2m,wind_speed_10m');
+  assert.equal(url.searchParams.get('current'), 'temperature_2m,relative_humidity_2m,wind_speed_10m');
+  assert.equal(url.searchParams.get('wind_speed_unit'), 'ms');
+  assert.equal(url.searchParams.get('past_days'), '2');
+  assert.equal(url.searchParams.get('forecast_days'), '1');
+  assert.equal(url.searchParams.get('timezone'), 'GMT');
+  assert.equal(url.searchParams.get('timeformat'), 'unixtime');
+});
+test('Open-Meteo normalization maps readings, preserves nulls, filters future forecasts, and appends current conditions', () => {
+  const location = OM.OPEN_METEO_LOCATIONS[0];
+  const base = 1798000000;
+  const nowMs = (base + 1200) * 1000;
+  const payload = {
+    hourly: {
+      time: [base - 7200, base - 3600, base, base + 3600],
+      temperature_2m: [20.1, 21.2, 22.3, 99],
+      relative_humidity_2m: [60, 61, 62, 99],
+      wind_speed_10m: [3.1, null, 4.2, 99]
+    },
+    current: { time: base + 900, temperature_2m: 23.4, relative_humidity_2m: 63.2, wind_speed_10m: 5.5 }
+  };
+  const station = OM.normalizeOpenMeteoPayload(payload, location, nowMs);
+  assert.equal(station.id, 'OM-DEL');
+  assert.equal(station.name, 'New Delhi');
+  assert.deepEqual(station.readings.map(reading => reading.timestamp), [base - 7200, base - 3600, base, base + 900].map(value => value * 1000));
+  assert.deepEqual(station.readings[0], { timestamp: (base - 7200) * 1000, temperature: 20.1, humidity: 60, wind: 3.1 });
+  assert.equal(station.readings[1].wind, null);
+  assert.deepEqual(station.readings.at(-1), { timestamp: (base + 900) * 1000, temperature: 23.4, humidity: 63.2, wind: 5.5 });
+  assert.ok(station.readings.every(reading => reading.temperature !== 99));
+});
+test('Open-Meteo normalization rejects a response without usable history', () => {
+  const location = OM.OPEN_METEO_LOCATIONS[0];
+  assert.throws(() => OM.normalizeOpenMeteoPayload({ hourly: { time: [1798000000], temperature_2m: [24], relative_humidity_2m: [60], wind_speed_10m: [3] } }, location, 1798000000000), /too few readings/);
 });
