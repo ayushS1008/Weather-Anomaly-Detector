@@ -1,11 +1,17 @@
 # JavaScript dashboard upgrade
 
+## Open-Meteo-only dashboard UI
+
+- Removed the IMD Live button, automatic `/api/status` probe, offline/setup banners, IMD refresh routing, and all backend-dependent UI state from the dashboard.
+- Removed Isolation Forest overlays, tags, finding details, and detector report column from the frontend. The optional server ML implementation remains isolated under **backend/** and is not loaded by the page.
+- Deleted **dist/live.js**; the small shared busy-state and banner helpers now live in **app.js**. The browser-only dashboard exposes only Demo, CSV, and Open-Meteo Live.
+
 ## Minimal Open-Meteo live mode
 
 - Added **dist/openmeteo.js**, the single new file required for a browser-only live weather mode with no backend, API key, or environment configuration.
 - Fetches two prior days of hourly model history and current conditions from Open-Meteo for editable New Delhi, Mumbai, and Pune coordinates, converts readings into the existing timestamp/temperature/humidity/wind schema, and filters future forecast hours.
 - Reuses the existing statistical anomaly detector and review workflow, with a 15-minute in-browser refresh, countdown, manual refresh, partial-location warning, and automatic notifications for new findings.
-- Clearly labels Open-Meteo readings as modelled weather rather than automatic weather station observations. IMD Live and its optional backend remain available separately.
+- Clearly labels Open-Meteo readings as modelled weather rather than automatic weather station observations. The optional IMD backend remained available separately.
 
 ## IMD AWS live monitoring
 

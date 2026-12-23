@@ -761,13 +761,11 @@ body.dark .quality-orbit svg { color: #c2e4cd; }
   * { scroll-behavior: auto !important; animation: none !important; transition: none !important; }
 }
 
-/* IMD AWS live mode */
+/* Live weather controls */
 .source-dot.live { background: #58c7a4; box-shadow: 0 0 0 3px #58c7a422; }
 .source-dot.live.om { background: #54b9db; box-shadow: 0 0 0 3px #54b9db24; }
 .live-button .live-indicator { width: 8px; height: 8px; border-radius: 50%; background: #9aa9a8; box-shadow: 0 0 0 3px #9aa9a815; flex: 0 0 auto; }
 .live-button.ready .live-indicator { background: #1b9b83; box-shadow: 0 0 0 3px #1b9b831c; }
-.live-button.needs-setup .live-indicator { background: var(--orange); box-shadow: 0 0 0 3px #b569251c; }
-.live-button.offline .live-indicator { background: #9aa9a8; }
 .live-button.connected { color: var(--teal); background: var(--teal-soft); border-color: #b6d9d1; }
 .live-button.connected .live-indicator { background: #128c75; box-shadow: 0 0 0 3px #128c7522; }
 .live-button:hover .live-indicator { transform: scale(1.12); }
@@ -793,9 +791,6 @@ body.dark .live-banner-message { color: #e2efec; }
 body.dark .live-banner.warning { background: #372b20; }
 body.dark .live-banner.error, body.dark .live-banner.offline { background: #382323; }
 body.dark .live-banner.info { background: #1c303d; }
-.signal-panel #chart circle.ml-marker { fill: #d6a8f5; }
-.event-tags .ml-tag { color: #5c559d; background: #efedfb; border-color: transparent; }
-body.dark .event-tags .ml-tag { color: #d4c8ff; background: #34305a; }
 @media (max-width: 760px) {
   .live-banner { flex-wrap: wrap; align-items: flex-start; }
   .live-banner-message { flex-basis: calc(100% - 170px); }

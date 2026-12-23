@@ -7,11 +7,10 @@
   <meta name="theme-color" content="#087f73">
   <title>Weather Anomaly Detector</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23087f73'/%3E%3Cpath d='M11 35h10l6-15 9 27 6-17 4 5h7' fill='none' stroke='white' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="./styles.css?v=7">
-  <script src="./detector.js?v=7" defer></script>
-  <script src="./live.js?v=7" defer></script>
-  <script src="./openmeteo.js?v=7" defer></script>
-  <script src="./app.js?v=7" defer></script>
+  <link rel="stylesheet" href="./styles.css?v=8">
+  <script src="./detector.js?v=8" defer></script>
+  <script src="./openmeteo.js?v=8" defer></script>
+  <script src="./app.js?v=8" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to dashboard</a>
@@ -50,12 +49,12 @@
   <header class="app-header"><div class="breadcrumb"><span>Workspace</span><svg><use href="#i-chevron"/></svg><strong id="currentSectionLabel">Overview</strong></div><div class="header-right"><div class="date-stamp" id="dateStamp"></div><button class="icon-button" id="themeButton" aria-label="Switch to dark theme" title="Switch theme"><svg><use href="#i-moon"/></svg></button></div></header>
 
   <main id="main">
-    <div class="page-heading"><div><h1>Network overview</h1><p class="subtitle">Review sensor quality across your station network.</p></div><div class="toolbar-actions"><button class="secondary-button" id="importButton"><svg><use href="#i-upload"/></svg>Import CSV</button><button class="secondary-button" id="exportButton"><svg><use href="#i-download"/></svg>Export report</button><button class="secondary-button live-button om-button" id="openMeteoButton" title="Fetch Open-Meteo modelled weather directly in this browser"><i class="live-indicator" aria-hidden="true"></i><span>Open-Meteo Live</span></button><button class="secondary-button live-button" id="liveButton" title="Connect to the IMD AWS live backend"><i class="live-indicator" aria-hidden="true"></i><span>IMD Live</span></button><button class="primary-button" id="scanButton"><svg><use href="#i-refresh"/></svg><span>Run analysis</span></button></div></div>
+    <div class="page-heading"><div><h1>Network overview</h1><p class="subtitle">Review sensor quality across your station network.</p></div><div class="toolbar-actions"><button class="secondary-button" id="importButton"><svg><use href="#i-upload"/></svg>Import CSV</button><button class="secondary-button" id="exportButton"><svg><use href="#i-download"/></svg>Export report</button><button class="secondary-button live-button om-button" id="openMeteoButton" title="Fetch Open-Meteo modelled weather directly in this browser"><i class="live-indicator" aria-hidden="true"></i><span>Open-Meteo Live</span></button><button class="primary-button" id="scanButton"><svg><use href="#i-refresh"/></svg><span>Run analysis</span></button></div></div>
     <div class="workspace-toolbar">
       <div class="toolbar-filters"><label>Station<select id="stationSelect" aria-label="Select station"></select></label><label>Analysis window<select id="timeRange"><option value="24">Last 24 hours</option><option value="48">Last 48 hours</option><option value="6">Last 6 hours</option></select></label></div>
       <p class="window-context" id="windowContext"></p>
     </div>
-    <div class="live-banner" id="liveBanner" role="status" aria-live="polite" hidden><span class="live-banner-badge"><i></i><span id="liveBannerLabel">IMD AWS live</span></span><span class="live-banner-message" id="liveBannerMessage"></span><span class="live-banner-meta" id="liveBannerMeta"></span></div>
+    <div class="live-banner" id="liveBanner" role="status" aria-live="polite" hidden><span class="live-banner-badge"><i></i><span id="liveBannerLabel">Open-Meteo live</span></span><span class="live-banner-message" id="liveBannerMessage"></span><span class="live-banner-meta" id="liveBannerMeta"></span></div>
 
     <section class="summary" aria-label="Network summary">
       <article class="stat-card quality-card"><div class="stat-top"><span>Network data quality</span></div><div class="quality-body"><div><strong id="qualityValue">—</strong><p>Readings without quality flags</p></div><div class="quality-orbit" aria-hidden="true"><svg><use href="#i-check"/></svg></div></div><div class="quality-track"><i id="qualityTrack"></i></div></article>

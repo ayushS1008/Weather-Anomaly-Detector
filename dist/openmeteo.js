@@ -112,11 +112,12 @@
     const button = document.querySelector('#openMeteoButton');
     if (!button) return;
     const active = dataset.source === 'open-meteo';
-    const blockedByOtherRequest = typeof liveLoading !== 'undefined' && liveLoading;
     button.classList.toggle('connected', active);
     button.classList.toggle('ready', !active && !openMeteoLoading);
-    button.disabled = openMeteoLoading || blockedByOtherRequest;
+    button.disabled = openMeteoLoading;
     button.querySelector('span').textContent = openMeteoLoading ? 'Fetching…' : active ? 'Open-Meteo On' : 'Open-Meteo Live';
+    const scanButton = document.querySelector('#scanButton');
+    if (scanButton && !scanButton.disabled && !openMeteoLoading) scanButton.querySelector('span').textContent = active ? 'Refresh Open-Meteo' : 'Run analysis';
     button.title = 'Fetch Open-Meteo modelled weather directly in this browser. No backend is required.';
   }
 
@@ -187,7 +188,6 @@
         else failures.push({ id: location.id, error: result.reason?.message || 'Request failed' });
       });
       if (!normalizedStations.length) throw new Error(failures[0]?.error || 'Open-Meteo returned no readings.');
-      if (dataset.source === 'imd' && typeof leaveLiveMode === 'function') leaveLiveMode();
       dataset = { id: 'open-meteo-live', source: 'open-meteo', label: 'Open-Meteo modelled weather', stations: normalizedStations };
       stations = dataset.stations;
       if (!stations.some(station => station.id === selectedStation)) selectedStation = stations[0].id;

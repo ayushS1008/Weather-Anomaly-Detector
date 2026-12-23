@@ -1,6 +1,6 @@
-# Weather Anomaly Detector — Live Weather edition
+# Weather Anomaly Detector — Open-Meteo edition
 
-A browser dashboard for automatic weather station quality control. Demo, CSV, and the minimal **Open-Meteo Live** mode run entirely in the browser with no backend. The optional **IMD Live** mode uses a small Python backend to collect real IMD Automatic Weather Station observations, keep credentials private, store history in SQLite, and run an Isolation Forest alongside the existing statistical checks.
+A browser dashboard for automatic weather station quality control. Demo, CSV, and **Open-Meteo Live** run entirely in the browser with no backend. The earlier IMD AWS backend remains in the repository as optional server-side code, but it is no longer loaded or shown by the dashboard UI.
 
 ## Minimal Open-Meteo live mode — no backend
 
@@ -21,9 +21,11 @@ Open http://localhost:8000 and select **Open-Meteo Live**. The browser calls the
 
 The same static command also serves demo and CSV modes. Demo telemetry is simulated and clearly labelled. CSV files stay in the browser session. Review status, sensitivity, and theme use localStorage when available.
 
-## Run IMD Live
+## Optional IMD backend — not shown in the dashboard
 
-IMD's API portal requires an account, an API key bound to the calling server's **static public IP**, and a short-lived JWT generated from your registered email and password. Run the backend on that server; credentials never go to the browser.
+The server-side IMD implementation is retained for direct API use and testing. The current dashboard does not request `/api/status` or `/api/live/*`, has no IMD button or banner, and does not merge server ML findings into its charts or queue.
+
+IMD's API portal requires an account, an API key bound to the calling server's **static public IP**, and a short-lived JWT generated from your registered email and password.
 
 1. Install the backend dependencies:
 
@@ -54,17 +56,16 @@ IMD_STATIONS=NDL
 .venv/bin/python -m backend
 ~~~
 
-Open http://127.0.0.1:8000. When stored IMD history exists, the dashboard starts in IMD Live mode. Otherwise it stays in demo mode until you select **IMD Live**. If credentials are missing, the dashboard shows exactly which environment variables are needed while demo and CSV modes continue to work.
+The backend still serves the dashboard at http://127.0.0.1:8000, where only Demo, CSV, and Open-Meteo modes are visible. Use the backend endpoints directly if you need the IMD feed.
 
 The backend binds to 127.0.0.1 by default. Use **IMD_HOST** and **IMD_PORT** to change that. It is a development server suitable for a college project; put Flask behind a production WSGI server if you expose it more widely.
 
 ### Refreshing and storage
 
 - The backend collector refreshes every **15 minutes** by default while it is running. Change this with **IMD_COLLECT_INTERVAL_SECONDS** (minimum 60).
-- While IMD Live is open, the dashboard also performs a 15-minute refresh and shows the next-sync countdown. **Refresh IMD** triggers an immediate refresh.
 - Observations are deduplicated by station and observation timestamp and saved in **weather.db**. Override the path with **IMD_DB_PATH**.
-- A failed station poll never deletes good history. Partial or total failures appear in the live connection banner; the last stored readings remain visible when available.
-- After each refresh, the dashboard automatically updates its charts and findings. New open anomalies produce an in-app notification; high-priority ones stay visible longer.
+- A failed station poll never deletes good history. Partial or total failures are reported in the API response and station status fields.
+- Backend ML findings remain in the `/api/live/refresh` and `/api/live/dataset` responses; they are not displayed by the current UI.
 
 ### Unit and timestamp assumptions
 
@@ -82,13 +83,9 @@ The browser receives only normalized readings: timestamp in milliseconds, temper
 
 - **index.html**, **styles.css** — responsive dashboard and live-feed status UI.
 - **detector.js** — data generation, statistical checks, CSV validation, exports, and ML-result merging.
-- **app.js** — interface state, charting, review workflow, and API client. Original function names makeSeries, drawChart, renderAlerts, renderStations, and showToast are retained.
+- **app.js** — interface state, charting, review workflow, and the small shared live-mode UI helpers. Original function names makeSeries, drawChart, renderAlerts, renderStations, and showToast are retained.
 - **openmeteo.js** — browser-only Open-Meteo fetch, normalization, 15-minute refresh, and live status. This is the only new file required by minimal Open-Meteo mode.
-- **live.js** — IMD Live connection state, refresh scheduling, countdown, and in-app notifications.
-- **backend/imd.py** — official IMD OAuth/JWT flow, API-key headers, retries, and AWS record normalization.
-- **backend/store.py** — SQLite stations, readings, feed status, and metadata.
-- **backend/anomaly_detector.py** — scikit-learn Isolation Forest scoring and ML findings.
-- **backend/service.py**, **backend/scheduler.py**, **backend/web.py** — refresh orchestration, background collector, Flask routes, and static hosting.
+- **backend/** — optional server-only IMD client, SQLite store, Isolation Forest, scheduler, and Flask routes. These files are not required to run the Open-Meteo dashboard.
 - **.env.example** — documented environment variables with empty secret values.
 - **CHANGELOG.md** — summary of this upgrade.
 
@@ -96,7 +93,7 @@ The browser receives only normalized readings: timestamp in milliseconds, temper
 
 Each station and metric is analyzed by the browser's deterministic checks. A centered 12-neighbour rolling median and median absolute deviation (MAD) detect signal deviations. Metric-specific scale floors handle zero-MAD data. Other checks identify physical range breaches, rapid changes normalized by elapsed time, hour-long flatlines, and missing samples. Contiguous flags with the same rule become findings.
 
-Open-Meteo minimal mode uses these statistical checks only. For IMD Live, the Python backend also trains an **Isolation Forest** per station once at least 32 observations exist. Its features combine sensor levels, local robust deviations, rates of change, missing-channel indicators, and time of day. Flagged observations are overlaid as purple markers; ML findings appear in the same queue with an **Isolation Forest** tag. The anomaly index is a relative score, not a calibrated probability. A real extreme weather event can be unusual without being a sensor fault, so every finding requires operator review. The first few observations are treated as warm-up context.
+The dashboard uses these statistical checks only. The optional Python backend still trains an **Isolation Forest** per station for its API responses, but those findings are not shown in the UI. Any anomaly, whether statistical or from a future integrated model, requires operator review because unusual weather can be genuine.
 
 The expected band is retrospective, not a forecast. Data quality measures the proportion of readings without quality flags. Acknowledging or resolving a finding updates the workflow, not the source measurements or quality score. Review actions are stored in the browser for this prototype; the server does not have a multi-user review database.
 
