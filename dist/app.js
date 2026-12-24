@@ -23,6 +23,7 @@ let selectedEventId = null;
 let pendingImport = null;
 let currentPoints = [];
 let selectedChartIndex = null;
+let activeMlResult = null;
 let reviewState = readSaved('wad:reviews:v2', {});
 if (!reviewState || typeof reviewState !== 'object' || Array.isArray(reviewState)) reviewState = {};
 const reviewStatus = event => ['acknowledged', 'resolved'].includes(reviewState[event.id]?.status) ? reviewState[event.id].status : 'open';
@@ -73,9 +74,10 @@ function makeSeries(metric, count) {
 }
 function runAnalysis(notify = false) {
   analysis = Engine.analyzeDataset(dataset, { hours: Number($('#timeRange').value), sensitivity: settings.sensitivity });
+  if (dataset.source === 'open-meteo' && activeMlResult) Engine.mergeMl(analysis, activeMlResult);
   anomalies = analysis.events;
   renderSummary(); drawChart(activeMetric); renderAlerts(); renderStations();
-  $('#lastScan').textContent = `Analyzed ${formatTime(Date.now())} · ${dataset.source === 'open-meteo' ? 'statistical · Open-Meteo model' : settings.sensitivity}`;
+  $('#lastScan').textContent = `Analyzed ${formatTime(Date.now())} · ${dataset.source === 'open-meteo' ? 'statistical + Isolation Forest · Open-Meteo model' : settings.sensitivity}`;
   if (notify) showToast(`Analysis complete · ${anomalies.length} findings across ${stations.length} stations`);
 }
 function renderSummary() {
@@ -99,11 +101,12 @@ function renderSummary() {
   $('#priorityTotal').textContent = `${high} high priority`;
   $('#priorityTotal').hidden = high === 0;
   const isOpenMeteo = dataset.source === 'open-meteo';
+  const mlSummary = !analysis.ml?.available ? 'Isolation Forest unavailable' : analysis.ml.trained ? 'Statistical + Isolation Forest' : `ML warming up (${analysis.ml.samples || 0}/${analysis.ml.minSamples || 32})`;
   $('#sourceBadge').textContent = isOpenMeteo ? 'Open-Meteo live' : dataset.source === 'demo' ? 'Demo data' : 'Imported CSV';
   $('#sourceDot').className = `source-dot${isOpenMeteo ? ' live om' : ''}`;
   $('#sidebarProcessing').textContent = isOpenMeteo ? 'Fetched in your browser' : 'Processed on your device';
   $('#dataNote').textContent = isOpenMeteo
-    ? 'Open-Meteo modelled weather · Statistical quality checks · Not station observations'
+    ? `Open-Meteo modelled weather · ${mlSummary} · Not station observations`
     : `${dataset.source === 'demo' ? 'Simulated telemetry' : 'Imported telemetry · session only'} · Statistical quality checks · Not a trained forecast model`;
   $('#resetDemo').hidden = dataset.source === 'demo';
   $('#dateStamp').innerHTML = `<strong>${esc(new Date(analysis.end).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }))}</strong>Data through ${formatTime(analysis.end)} · local time`;
@@ -136,7 +139,8 @@ function drawChart(metric = activeMetric) {
   $('#metricName').textContent = config.label;
   $('#metricValue').innerHTML = Number.isFinite(latest) ? `${latest.toFixed(1)}<span class="metric-unit">${esc(config.unit)}</span>` : 'No reading';
   $('#metricAverage').textContent = values.length ? `${(values.reduce((a, b) => a + b, 0) / values.length).toFixed(1)}${config.unit}` : '—';
-  $('#flaggedReadings').textContent = points.filter(p => p.type).length;
+  $('#flaggedReadings').textContent = points.filter(p => p.type || p.ml).length;
+  $('#mlLegend').hidden = !(dataset.source === 'open-meteo' && analysis.ml?.trained);
   $('#chartStation').textContent = `${station.id} · ${station.name}`;
   $('#intervalBadge').textContent = `${Math.round(Engine.median(station.readings.slice(1).map((p, i) => (p.timestamp - station.readings[i].timestamp) / 60000)) || 10)}-min median interval`;
   const compare = $('#compareToggle').checked;
@@ -174,17 +178,17 @@ function drawChart(metric = activeMetric) {
     else segment.push(p);
   }); if (segment.length) segments.push(segment);
   const band = segments.map(group => `<path class="expected-band" d="${group.map((p, i) => `${i ? 'L' : 'M'}${x(p.timestamp)},${y(p.high)}`).join(' ')} ${group.slice().reverse().map(p => `L${x(p.timestamp)},${y(p.low)}`).join(' ')} Z"/>`).join('');
-  const markers = points.filter(p => p.type && p.value !== null).map(p => `<circle cx="${x(p.timestamp)}" cy="${y(p.value)}" r="4" fill="var(--red)" stroke="var(--panel)" stroke-width="1.7"/>`).join('');
+  const markers = points.filter(p => (p.type || p.ml) && p.value !== null).map(p => `<circle class="${p.type ? 'stat-marker' : 'ml-marker'}" cx="${x(p.timestamp)}" cy="${y(p.value)}" r="4" fill="var(--red)" stroke="var(--panel)" stroke-width="1.7"/>`).join('');
   const missing = points.filter(p => p.value === null).map(p => `<path d="M${x(p.timestamp) - 2},${height - bottom - 4}l4,4m-4,0 4,-4" stroke="var(--red)" stroke-width="1.8"/>`).join('');
-  const notable = points.filter(p => p.type && p.value !== null).sort((a, b) => b.score - a.score)[0];
+  const notable = points.filter(p => (p.type || p.ml) && p.value !== null).sort((a, b) => Number(Boolean(b.type)) - Number(Boolean(a.type)) || (b.score || b.mlScore || 0) - (a.score || a.mlScore || 0))[0];
   let annotation = '';
   if (notable) {
     const bx = Math.max(left + 4, Math.min(x(notable.timestamp) - 70, width - right - 150));
     const by = y(notable.value) < top + 65 ? y(notable.value) + 19 : y(notable.value) - 57;
-    annotation = `<g class="plot-callout" aria-hidden="true"><line x1="${x(notable.timestamp)}" y1="${y(notable.value)}" x2="${bx + 70}" y2="${by + (by < y(notable.value) ? 43 : 0)}"/><rect x="${bx}" y="${by}" width="145" height="43" rx="7"/><text x="${bx + 11}" y="${by + 16}">${esc(notable.type)}</text><text class="callout-value" x="${bx + 11}" y="${by + 33}">${notable.value.toFixed(1)}${esc(config.unit)} at ${formatTime(notable.timestamp)}</text></g>`;
+    annotation = `<g class="plot-callout" aria-hidden="true"><line x1="${x(notable.timestamp)}" y1="${y(notable.value)}" x2="${bx + 70}" y2="${by + (by < y(notable.value) ? 43 : 0)}"/><rect x="${bx}" y="${by}" width="145" height="43" rx="7"/><text x="${bx + 11}" y="${by + 16}">${esc(notable.type || 'ML outlier')}</text><text class="callout-value" x="${bx + 11}" y="${by + 33}">${notable.value.toFixed(1)}${esc(config.unit)} at ${formatTime(notable.timestamp)}</text></g>`;
   }
   svg.innerHTML = `${grid}${band}${compare ? `<path class="peer-line" d="${pathSegments(points, (_, i) => peerValues[i], x, y)}"/>` : ''}<path class="observed" d="${pathSegments(points, p => p.value, x, y)}" fill="none" style="stroke:${config.color}"/>${markers}${missing}${ticks}${annotation}<line id="crosshair" x1="48" x2="48" y1="${top}" y2="${height - bottom}" stroke="var(--muted)" stroke-dasharray="3 3" visibility="hidden"/><rect class="chart-hit" x="${left}" y="${top}" width="${width - left - right}" height="${height - top - bottom}" tabindex="0" role="slider" aria-label="Explore ${esc(config.label)} readings with left and right arrows" aria-valuemin="1" aria-valuemax="${points.length}" aria-valuenow="1"/>`;
-  svg.setAttribute('aria-label', `${config.label} at ${station.name}; ${points.filter(p => p.type).length} flagged of ${points.length} readings. Use arrow keys on the chart to explore.`);
+  svg.setAttribute('aria-label', `${config.label} at ${station.name}; ${points.filter(p => p.type || p.ml).length} flagged of ${points.length} readings. Use arrow keys on the chart to explore.`);
   $('#chartRange').textContent = `${formatDate(minTime)} – ${formatDate(maxTime)}`;
   const hit = svg.querySelector('.chart-hit');
   function explore(index, pointerX = null) {
@@ -192,8 +196,9 @@ function drawChart(metric = activeMetric) {
     const point = points[selectedChartIndex];
     const cursor = $('#crosshair'); cursor.setAttribute('x1', x(point.timestamp)); cursor.setAttribute('x2', x(point.timestamp)); cursor.setAttribute('visibility', 'visible');
     const value = point.value === null ? 'Missing packet' : `${point.value.toFixed(2)}${config.unit}`;
-    hit.setAttribute('aria-valuenow', selectedChartIndex + 1); hit.setAttribute('aria-valuetext', `${formatTime(point.timestamp)}: ${value}${point.type ? `, ${point.type}` : ''}`);
-    const tip = $('#chartTooltip'); tip.innerHTML = `${formatDate(point.timestamp)} · ${formatTime(point.timestamp)}<br><strong>${esc(value)}</strong>${point.type ? `<br>${esc(point.type)}` : ''}`;
+    const flagLabel = [point.type, point.ml ? 'ML outlier' : null].filter(Boolean).join(' · ');
+    hit.setAttribute('aria-valuenow', selectedChartIndex + 1); hit.setAttribute('aria-valuetext', `${formatTime(point.timestamp)}: ${value}${flagLabel ? `, ${flagLabel}` : ''}`);
+    const tip = $('#chartTooltip'); tip.innerHTML = `${formatDate(point.timestamp)} · ${formatTime(point.timestamp)}<br><strong>${esc(value)}</strong>${flagLabel ? `<br>${esc(flagLabel)}` : ''}`;
     tip.hidden = false;
     const container = $('.chart-wrap').getBoundingClientRect();
     const px = pointerX ?? x(point.timestamp) / width * container.width;
@@ -218,7 +223,7 @@ function renderAlerts() {
   const visible = anomalies.filter(e => (severity === 'all' || e.severity === severity) && (status === 'all' || (status === 'open' ? reviewStatus(e) !== 'resolved' : reviewStatus(e) === status)));
   $('#findingsCount').textContent = visible.length;
   $('#queueSummary').textContent = `${visible.length} findings · ${analysis.stations.filter(s => anomalies.some(e => e.stationId === s.id)).length} stations with flags`;
-  $('#alerts').innerHTML = visible.length ? visible.map(e => `<button class="alert ${e.severity}" data-event="${esc(e.id)}" aria-label="Investigate ${esc(e.type)} at ${esc(e.stationName)}"><span class="alert-indicator">${icon(e.type === 'Missing data' ? 'wave' : 'alert')}</span><span class="alert-content"><strong>${esc(e.type)}</strong><small>${esc(e.stationId)} · ${esc(e.stationName)}</small><span class="event-tags"><span class="${e.severity}">${e.severity === 'high' ? 'High priority' : 'Medium'}</span><span>${esc(metricConfig[e.metric].label)}</span>${reviewStatus(e) !== 'open' ? `<span>${reviewStatus(e)}</span>` : ''}</span></span><span class="alert-meta"><time>${formatTime(e.start)}</time><span class="finding-duration">${duration(e)}</span>${icon('chevron')}</span></button>`).join('') : `<div class="empty-state">${icon('check')}<strong>No matching findings</strong><p>${anomalies.length ? 'Try another severity or review status.' : 'The selected window is clear at this sensitivity.'}</p></div>`;
+  $('#alerts').innerHTML = visible.length ? visible.map(e => `<button class="alert ${e.severity}" data-event="${esc(e.id)}" aria-label="Investigate ${esc(e.type)} at ${esc(e.stationName)}"><span class="alert-indicator">${icon(e.type === 'Missing data' ? 'wave' : 'alert')}</span><span class="alert-content"><strong>${esc(e.type)}</strong><small>${esc(e.stationId)} · ${esc(e.stationName)}</small><span class="event-tags"><span class="${e.severity}">${e.severity === 'high' ? 'High priority' : 'Medium'}</span><span>${esc(metricConfig[e.metric].label)}</span>${e.source === 'ml' ? '<span class="ml-tag">Isolation Forest</span>' : ''}${reviewStatus(e) !== 'open' ? `<span>${reviewStatus(e)}</span>` : ''}</span></span><span class="alert-meta"><time>${formatTime(e.start)}</time><span class="finding-duration">${duration(e)}</span>${icon('chevron')}</span></button>`).join('') : `<div class="empty-state">${icon('check')}<strong>No matching findings</strong><p>${anomalies.length ? 'Try another severity or review status.' : 'The selected window is clear at this sensitivity.'}</p></div>`;
 }
 function renderStations() {
   const search = $('#stationSearch').value.trim().toLowerCase();
@@ -234,7 +239,8 @@ const explanations = {
   'Rapid change': { why: 'The change between consecutive readings exceeds the sensor rate limit after accounting for the actual elapsed time. Rate checks skip long gaps.', check: 'Inspect the logger timestamp and wiring, then compare with nearby stations before treating this as a weather event.' },
   'Range breach': { why: 'This reading is outside the configured quality-control range. A range breach marks a suspect sensor value, not a verified weather extreme.', check: 'Check sensor units, calibration, and logger configuration. Validate the value before using it operationally.' },
   'Flatline': { why: 'At least seven nearly identical readings persist for an hour or more. This can indicate a stuck sensor, although naturally steady conditions can also trigger the check.', check: 'Confirm the sensor is updating and inspect logger sampling. Compare the signal against a reference instrument.' },
-  'Missing data': { why: 'One or more values are blank, or missing timestamps fit the station’s inferred sampling cadence. The chart leaves a gap instead of inventing readings.', check: 'Check logger power, communications, and sensor cables. Confirm packet delivery before replacing the instrument.' }
+  'Missing data': { why: 'One or more values are blank, or missing timestamps fit the station’s inferred sampling cadence. The chart leaves a gap instead of inventing readings.', check: 'Check logger power, communications, and sensor cables. Confirm packet delivery before replacing the instrument.' },
+  'ML outlier': { why: 'An Isolation Forest trained in this browser on the location’s recent Open-Meteo history found this observation unusual across sensor levels, rates of change, local deviations, and time-of-day context together. The score is relative to this model run, not a probability or a confirmed weather-station fault.', check: 'Inspect the raw Open-Meteo reading and nearby locations. Because this is modelled weather, treat the flag as an unusual pattern for review rather than evidence that a physical sensor failed.' }
 };
 function openFinding(id) {
   const event = anomalies.find(e => e.id === id); if (!event) return;
@@ -246,7 +252,8 @@ function openFinding(id) {
 function renderFindingDetail() {
   const e = anomalies.find(event => event.id === selectedEventId); if (!e) return;
   const explanation = explanations[e.type]; const status = reviewStatus(e);
-  $('#eventDetail').innerHTML = `<span class="status-pill ${e.severity === 'high' ? 'review' : ''}">${e.severity === 'high' ? 'High priority' : 'Medium priority'}</span><h2 id="eventTitle" class="detail-title">${esc(e.type)}</h2><p class="detail-subtitle">${esc(e.stationId)} · ${esc(e.stationName)} · ${esc(metricConfig[e.metric].label)}</p><div class="detail-metrics"><div><span>Flagged readings</span><strong>${e.count}</strong></div><div><span>Duration</span><strong>${duration(e)}</strong></div><div><span>Max deviation score</span><strong>${e.type === 'Missing data' || e.type === 'Flatline' ? '—' : `${e.score.toFixed(1)}σ`}</strong></div></div><p class="small-note">${formatDate(e.start)} ${formatTime(e.start)} – ${formatDate(e.end)} ${formatTime(e.end)} · local time</p><h3>What triggered this</h3><p class="detail-copy">${explanation.why}</p><div class="recommendation"><b>Recommended check</b><p>${explanation.check}</p></div><div class="detail-actions"><button class="secondary-button" data-review="${status === 'acknowledged' ? 'open' : 'acknowledged'}">${status === 'acknowledged' ? 'Reopen finding' : 'Acknowledge'}</button><button class="primary-button" data-review="${status === 'resolved' ? 'open' : 'resolved'}">${icon('check')}${status === 'resolved' ? 'Reopen finding' : 'Mark resolved'}</button></div><p class="detail-status">Status: ${status} · ${storageAvailable ? 'Review actions are saved on this device.' : 'Storage unavailable; actions last for this session.'} Resolution changes the queue, not the original sensor quality score.</p>`;
+  const scoreDisplay = e.source === 'ml' ? `${e.score.toFixed(2)} score` : e.type === 'Missing data' || e.type === 'Flatline' ? '—' : `${e.score.toFixed(1)}σ`;
+  $('#eventDetail').innerHTML = `<span class="status-pill ${e.severity === 'high' ? 'review' : ''}">${e.severity === 'high' ? 'High priority' : 'Medium priority'}</span><h2 id="eventTitle" class="detail-title">${esc(e.type)}</h2><p class="detail-subtitle">${esc(e.stationId)} · ${esc(e.stationName)} · ${esc(metricConfig[e.metric].label)}</p><div class="detail-metrics"><div><span>Flagged readings</span><strong>${e.count}</strong></div><div><span>Duration</span><strong>${duration(e)}</strong></div><div><span>${e.source === 'ml' ? 'Isolation Forest score' : 'Max deviation score'}</span><strong>${scoreDisplay}</strong></div></div><p class="small-note">${formatDate(e.start)} ${formatTime(e.start)} – ${formatDate(e.end)} ${formatTime(e.end)} · local time</p><h3>What triggered this</h3><p class="detail-copy">${explanation.why}</p><div class="recommendation"><b>Recommended check</b><p>${explanation.check}</p></div><div class="detail-actions"><button class="secondary-button" data-review="${status === 'acknowledged' ? 'open' : 'acknowledged'}">${status === 'acknowledged' ? 'Reopen finding' : 'Acknowledge'}</button><button class="primary-button" data-review="${status === 'resolved' ? 'open' : 'resolved'}">${icon('check')}${status === 'resolved' ? 'Reopen finding' : 'Mark resolved'}</button></div><p class="detail-status">Status: ${status} · ${storageAvailable ? 'Review actions are saved on this device.' : 'Storage unavailable; actions last for this session.'} Resolution changes the queue, not the original sensor quality score.</p>`;
 }
 function updateReview(status) {
   if (!['open', 'acknowledged', 'resolved'].includes(status)) return;
@@ -268,8 +275,8 @@ function download(name, content, type = 'text/csv;charset=utf-8') {
   const link = document.createElement('a'); link.href = url; link.download = name; document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 function exportReport() {
-  const header = ['station_id', 'station_name', 'metric', 'finding', 'severity', 'start_utc', 'end_utc', 'flagged_readings', 'max_robust_z', 'review_status', 'data_source', 'sensitivity', 'window_hours'];
-  const rows = anomalies.map(e => [e.stationId, e.stationName, e.metric, e.type, e.severity, new Date(e.start).toISOString(), new Date(e.end).toISOString(), e.count, e.score.toFixed(2), reviewStatus(e), dataset.source, settings.sensitivity, $('#timeRange').value]);
+  const header = ['station_id', 'station_name', 'metric', 'finding', 'severity', 'start_utc', 'end_utc', 'flagged_readings', 'score', 'detector', 'review_status', 'data_source', 'sensitivity', 'window_hours'];
+  const rows = anomalies.map(e => [e.stationId, e.stationName, e.metric, e.type, e.severity, new Date(e.start).toISOString(), new Date(e.end).toISOString(), e.count, e.score.toFixed(e.source === 'ml' ? 4 : 2), e.source === 'ml' ? 'isolation_forest' : 'statistical', reviewStatus(e), dataset.source, settings.sensitivity, $('#timeRange').value]);
   download(`weather-anomaly-report-${new Date().toISOString().slice(0, 10)}.csv`, Engine.toCSV([header, ...rows]));
   showToast(`Exported ${rows.length} findings with review status`);
 }
@@ -310,13 +317,14 @@ $('#csvFile').addEventListener('change', async event => {
 $('#confirmImport').addEventListener('click', () => {
   if (!pendingImport) return;
   leaveOpenMeteoMode();
+  activeMlResult = null;
   dataset = pendingImport; pendingImport = null; stations = dataset.stations; selectedStation = stations[0].id; $('#stationSearch').value = ''; $('#severityFilter').value = 'all'; $('#statusFilter').value = 'open'; fillStations(); runAnalysis(); $('#importDialog').close(); showToast('CSV loaded and analyzed in this browser session');
 });
 $('#sampleButton').addEventListener('click', () => {
   const sample = { ...dataset, stations: [Engine.makeDemo().stations[0]] };
   download('weather-station-sample.csv', Engine.datasetCSV(sample));
 });
-$('#resetDemo').addEventListener('click', () => { leaveOpenMeteoMode(); dataset = Engine.makeDemo(); stations = dataset.stations; selectedStation = stations[0].id; $('#stationSearch').value = ''; fillStations(); runAnalysis(); showToast('Demo network restored'); });
+$('#resetDemo').addEventListener('click', () => { leaveOpenMeteoMode(); activeMlResult = null; dataset = Engine.makeDemo(); stations = dataset.stations; selectedStation = stations[0].id; $('#stationSearch').value = ''; fillStations(); runAnalysis(); showToast('Demo network restored'); });
 document.querySelectorAll('[data-close]').forEach(button => button.addEventListener('click', () => document.getElementById(button.dataset.close).close()));
 document.querySelectorAll('dialog').forEach(dialog => dialog.addEventListener('click', event => { if (event.target === dialog) { const rect = dialog.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dialog.close(); } }));
 const sectionNames = { main: 'Overview', signalPanel: 'Signal explorer', findingsSection: 'Findings', stationSection: 'Station network' };

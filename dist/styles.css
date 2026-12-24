@@ -784,6 +784,10 @@ body.dark .quality-orbit svg { color: #c2e4cd; }
 .live-banner.error .live-banner-badge, .live-banner.offline .live-banner-badge { color: var(--red); }
 .live-banner.info { border-left-color: #477ea3; background: color-mix(in srgb,#eaf3f9,var(--panel) 45%); }
 .live-banner.info .live-banner-badge { color: #326e98; }
+.legend .ml-key { width: 6px; height: 6px; background: #d6a8f5; border-radius: 50%; }
+.signal-panel #chart circle.ml-marker { fill: #d6a8f5; }
+.event-tags .ml-tag { color: #5c559d; background: #efedfb; border-color: transparent; }
+body.dark .event-tags .ml-tag { color: #d4c8ff; background: #34305a; }
 body.dark .live-button.connected { background: #173d38; border-color: #37675e; color: #a9e4d4; }
 body.dark .live-button.ready .live-indicator { background: #59c8aa; }
 body.dark .live-banner { background: #182f31; border-color: #2f5152; }

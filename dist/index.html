@@ -7,10 +7,11 @@
   <meta name="theme-color" content="#087f73">
   <title>Weather Anomaly Detector</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23087f73'/%3E%3Cpath d='M11 35h10l6-15 9 27 6-17 4 5h7' fill='none' stroke='white' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="./styles.css?v=8">
-  <script src="./detector.js?v=8" defer></script>
-  <script src="./openmeteo.js?v=8" defer></script>
-  <script src="./app.js?v=8" defer></script>
+  <link rel="stylesheet" href="./styles.css?v=9">
+  <script src="./detector.js?v=9" defer></script>
+  <script src="./ml-model.js?v=9" defer></script>
+  <script src="./openmeteo.js?v=9" defer></script>
+  <script src="./app.js?v=9" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to dashboard</a>
@@ -69,7 +70,7 @@
         <div class="chart-controls"><div class="metric-tabs" aria-label="Weather metric"><button data-metric="temperature" class="active" aria-pressed="true"><svg><use href="#i-temp"/></svg>Temperature</button><button data-metric="humidity" aria-pressed="false"><svg><use href="#i-drop"/></svg>Humidity</button><button data-metric="wind" aria-pressed="false"><svg><use href="#i-wind"/></svg>Wind</button></div><label class="compare-control"><input type="checkbox" id="compareToggle">Compare peers</label></div>
         <div class="reading-strip"><div class="latest-measurement"><span id="metricName">Temperature</span><strong id="metricValue">—</strong></div><div><span>Window average</span><b id="metricAverage">—</b></div><div><span>Flagged readings</span><b class="orange" id="flaggedReadings">—</b></div></div>
         <div class="chart-wrap"><svg id="chart" viewBox="0 0 900 290" role="img" aria-label="Weather sensor chart"></svg><div class="chart-tooltip" id="chartTooltip" hidden></div></div>
-        <div class="chart-bottom"><div class="legend"><span><i class="observed-key"></i>Observed</span><span><i class="expected-key"></i>Expected band</span><span><i class="anomaly-key"></i>Flagged</span><span id="peerLegend" hidden><i class="peer-key"></i>Peer median</span></div><span id="chartRange"></span></div>
+        <div class="chart-bottom"><div class="legend"><span><i class="observed-key"></i>Observed</span><span><i class="expected-key"></i>Expected band</span><span><i class="anomaly-key"></i>Flagged</span><span id="mlLegend" hidden><i class="ml-key"></i>ML outlier</span><span id="peerLegend" hidden><i class="peer-key"></i>Peer median</span></div><span id="chartRange"></span></div>
       </article>
 
       <article class="panel findings-panel" id="findingsSection">

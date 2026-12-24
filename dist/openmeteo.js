@@ -199,6 +199,9 @@
         message: failures.map(item => item.id + ': ' + item.error).join(' · '),
         meta: normalizedStations.length + ' location' + (normalizedStations.length === 1 ? '' : 's') + ' loaded · modelled data'
       } : null;
+      activeMlResult = typeof MeteoML !== 'undefined' && MeteoML
+        ? MeteoML.detect(normalizedStations, { datasetId: 'open-meteo-live' })
+        : { available: false, trained: false, reason: 'Isolation Forest module is not loaded.', flags: [], findings: [], stations: {} };
       runAnalysis();
       const fresh = (automatic || wasOpenMeteo) ? anomalies.filter(event => !previousFindingIds.has(event.id) && reviewStatus(event) === 'open') : [];
       if (automatic || wasOpenMeteo) {

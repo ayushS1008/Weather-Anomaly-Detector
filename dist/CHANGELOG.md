@@ -1,5 +1,12 @@
 # JavaScript dashboard upgrade
 
+## Browser ML for Open-Meteo
+
+- Added **dist/ml-model.js**, a dependency-free Isolation Forest that trains in the browser for each Open-Meteo location from the latest fetched history.
+- Uses sensor levels, local robust deviations, rates of change, missing-channel indicators, and time-of-day features. Training starts at 32 observations and produces deterministic anomaly scores relative to each location's history.
+- Re-enabled ML overlays, **Isolation Forest** tags, ML finding dialogs, combined statistical/ML quality counts, export detector labels, and new-finding notifications for Open-Meteo mode.
+- Kept Open-Meteo backend-free: no Python service, external JavaScript library, or downloaded model artifact is required. The dashboard clearly frames ML flags as unusual modelled-weather patterns for review, not confirmed station faults.
+
 ## Open-Meteo-only dashboard UI
 
 - Removed the IMD Live button, automatic `/api/status` probe, offline/setup banners, IMD refresh routing, and all backend-dependent UI state from the dashboard.

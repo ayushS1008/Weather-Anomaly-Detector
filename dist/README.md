@@ -1,6 +1,6 @@
 # Weather Anomaly Detector — Open-Meteo edition
 
-A browser dashboard for automatic weather station quality control. Demo, CSV, and **Open-Meteo Live** run entirely in the browser with no backend. The earlier IMD AWS backend remains in the repository as optional server-side code, but it is no longer loaded or shown by the dashboard UI.
+A browser dashboard for weather monitoring and anomaly review. Demo, CSV, and **Open-Meteo Live** run entirely in the browser with no backend. Open-Meteo mode combines deterministic statistical checks with a dependency-free JavaScript **Isolation Forest** trained locally on recent model history. The earlier IMD AWS backend remains in the repository as optional server-side code, but it is no longer loaded or shown by the dashboard UI.
 
 ## Minimal Open-Meteo live mode — no backend
 
@@ -12,10 +12,10 @@ python3 -m http.server 8000 --directory dist
 
 Open http://localhost:8000 and select **Open-Meteo Live**. The browser calls the public Open-Meteo Forecast API directly; no API key, account, Flask server, SQLite file, or environment file is needed.
 
-- The minimal version is implemented in one new file: **dist/openmeteo.js**.
+- Live retrieval and UI state live in **dist/openmeteo.js**. The browser ML model lives in one additional runtime file, **dist/ml-model.js**; there is no Python dependency, model server, or model binary.
 - Default locations are New Delhi, Mumbai, and Pune. Edit **OPEN_METEO_LOCATIONS** near the top of **dist/openmeteo.js** to change their coordinates, names, or IDs, or add more locations.
 - Each request asks for two prior days of hourly model history plus the latest current conditions, with wind already in m/s and timestamps in UTC epoch time. Future forecast hours are filtered out before analysis.
-- The existing statistical detector runs in the browser. Open-Meteo minimal mode does not use the Python Isolation Forest or SQLite history.
+- The existing statistical detector runs in the browser. Each refresh also trains a local Isolation Forest per location once at least 32 readings are available. Open-Meteo mode does not use the Python backend, its scikit-learn model, or SQLite history.
 - Readings stay in browser memory. While the page remains open, the dashboard refreshes every 15 minutes and shows a countdown. Closing or reloading the page ends collection and clears the fetched history.
 - The interface labels this source **Open-Meteo modelled weather**. These are model estimates for coordinates, not measurements from an automatic weather station, so this mode is intended for a live demonstration rather than real sensor-fault claims.
 
@@ -82,9 +82,10 @@ The browser receives only normalized readings: timestamp in milliseconds, temper
 ## Files
 
 - **index.html**, **styles.css** — responsive dashboard and live-feed status UI.
-- **detector.js** — data generation, statistical checks, CSV validation, exports, and ML-result merging.
-- **app.js** — interface state, charting, review workflow, and the small shared live-mode UI helpers. Original function names makeSeries, drawChart, renderAlerts, renderStations, and showToast are retained.
-- **openmeteo.js** — browser-only Open-Meteo fetch, normalization, 15-minute refresh, and live status. This is the only new file required by minimal Open-Meteo mode.
+- **detector.js** — data generation, statistical checks, CSV validation, exports, and merging of browser ML findings into the chart/review event model.
+- **ml-model.js** — dependency-free browser Isolation Forest, feature engineering, anomaly scoring, and ML finding generation for Open-Meteo locations.
+- **app.js** — interface state, charting, review workflow, statistical + ML union, ML finding dialogs, reports, and the small shared live-mode UI helpers. Original function names makeSeries, drawChart, renderAlerts, renderStations, and showToast are retained.
+- **openmeteo.js** — browser-only Open-Meteo fetch, normalization, 15-minute refresh, live status, and invocation of the browser ML model.
 - **backend/** — optional server-only IMD client, SQLite store, Isolation Forest, scheduler, and Flask routes. These files are not required to run the Open-Meteo dashboard.
 - **.env.example** — documented environment variables with empty secret values.
 - **CHANGELOG.md** — summary of this upgrade.
@@ -93,7 +94,11 @@ The browser receives only normalized readings: timestamp in milliseconds, temper
 
 Each station and metric is analyzed by the browser's deterministic checks. A centered 12-neighbour rolling median and median absolute deviation (MAD) detect signal deviations. Metric-specific scale floors handle zero-MAD data. Other checks identify physical range breaches, rapid changes normalized by elapsed time, hour-long flatlines, and missing samples. Contiguous flags with the same rule become findings.
 
-The dashboard uses these statistical checks only. The optional Python backend still trains an **Isolation Forest** per station for its API responses, but those findings are not shown in the UI. Any anomaly, whether statistical or from a future integrated model, requires operator review because unusual weather can be genuine.
+For Open-Meteo, **dist/ml-model.js** trains 100 isolation trees per location using sensor levels, local robust deviations, rates of change, missing-channel indicators, and UTC time-of-day features. It requires at least 32 observations. The first four readings contribute to the forest and rolling context but are not reported as ML findings. The model is deterministic for a given location and history, runs entirely in the browser, and is rebuilt from the latest fetched history on every refresh.
+
+An observation is reported when its Isolation Forest score reaches 0.64; scores of 0.72 or above are high priority. Scores are relative anomaly indices, not probabilities or confirmed sensor failures. ML-flagged points use purple markers, carry an **Isolation Forest** tag in the review queue, open an ML-specific explanation dialog, and appear with `isolation_forest` in exported reports. Statistical and ML findings share the same review workflow. The optional Python backend retains its separate scikit-learn model for direct API responses, but the dashboard does not call it.
+
+Any anomaly, whether statistical or ML-derived, requires operator review because genuine unusual weather can look anomalous. Open-Meteo is modelled weather, so the browser ML model should be presented as anomaly-pattern detection on model data rather than proof of a physical AWS sensor fault.
 
 The expected band is retrospective, not a forecast. Data quality measures the proportion of readings without quality flags. Acknowledging or resolving a finding updates the workflow, not the source measurements or quality score. Review actions are stored in the browser for this prototype; the server does not have a multi-user review database.
 
@@ -117,4 +122,4 @@ node --test tests/detector.test.cjs
 .venv/bin/python -m pytest -q tests/test_imd_client.py tests/test_store_and_detector.py tests/test_live_api.py
 ~~~
 
-The Python suite uses recorded contract-shaped responses and injected fake clients. A real refresh requires the account credentials and static-IP registration described above; the test suite verifies the documented authentication and normalization contract without embedding any secrets.
+The JavaScript suite covers statistical checks, Open-Meteo normalization, browser Isolation Forest warm-up/clean-data/injected-fault behavior, and ML-result merging. The Python suite covers the optional backend using contract-shaped responses and fake clients; it requires no embedded credentials.

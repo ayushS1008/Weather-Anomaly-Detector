@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const E = require('../dist/detector.js');
 const OM = require('../dist/openmeteo.js');
+const ML = require('../dist/ml-model.js');
 const baseTime = Date.UTC(2026, 9, 25);
 const rows = (values, interval = 600000) => values.map((value, i) => ({ timestamp: baseTime + i * interval, temperature: value, humidity: 60 + Math.sin(i), wind: 4 + Math.sin(i) }));
 
@@ -150,4 +151,39 @@ test('Open-Meteo normalization maps readings, preserves nulls, filters future fo
 test('Open-Meteo normalization rejects a response without usable history', () => {
   const location = OM.OPEN_METEO_LOCATIONS[0];
   assert.throws(() => OM.normalizeOpenMeteoPayload({ hourly: { time: [1798000000], temperature_2m: [24], relative_humidity_2m: [60], wind_speed_10m: [3] } }, location, 1798000000000), /too few readings/);
+});
+const mlSeries = (inject = false, count = 96) => Array.from({ length: count }, (_, index) => {
+  const hour = (index / 4) % 24;
+  const cycle = Math.sin((hour - 8) / 24 * 2 * Math.PI);
+  let temperature = 24 + 4 * cycle + 0.25 * Math.sin(index * 1.7);
+  let humidity = 65 - 10 * cycle + 0.8 * Math.sin(index * 1.3);
+  let wind = Math.max(0, 4 + 1.5 * Math.sin(index * 0.27) + 0.25 * Math.sin(index * 0.9));
+  if (inject && index === 72) { temperature += 16; humidity -= 35; wind += 14; }
+  return { timestamp: baseTime + index * 900000, temperature: +temperature.toFixed(2), humidity: +humidity.toFixed(2), wind: +wind.toFixed(2) };
+});
+test('browser Isolation Forest stays in warmup without enough Open-Meteo history', () => {
+  const result = ML.detect([{ id: 'OM-DEL', name: 'New Delhi', readings: mlSeries(false, 12) }]);
+  assert.equal(result.available, true);
+  assert.equal(result.trained, false);
+  assert.deepEqual(result.flags, []);
+  assert.equal(result.stations['OM-DEL'].status, 'warming_up');
+});
+test('browser Isolation Forest ignores clean seasonal data and catches an injected multivariate spike', () => {
+  const clean = ML.detect([{ id: 'OM-DEL', name: 'New Delhi', readings: mlSeries() }]);
+  assert.equal(clean.trained, true);
+  assert.deepEqual(clean.flags, []);
+  assert.deepEqual(clean.findings, []);
+  const readings = mlSeries(true);
+  const target = baseTime + 72 * 900000;
+  const result = ML.detect([{ id: 'OM-DEL', name: 'New Delhi', readings }]);
+  const flag = result.flags.find(item => item.timestamp === target);
+  assert.ok(flag);
+  assert.deepEqual(flag.metrics, ['temperature', 'humidity', 'wind']);
+  assert.ok(flag.score >= ML.DEFAULTS.scoreThreshold);
+  const finding = result.findings.find(item => item.start <= target && item.end >= target);
+  assert.equal(finding.type, 'ML outlier');
+  assert.equal(finding.source, 'ml');
+  assert.equal(finding.severity, 'high');
+  assert.equal(finding.stationId, 'OM-DEL');
+  assert.match(finding.id, /^open-meteo-live:OM-DEL:temperature:ML outlier:/);
 });
