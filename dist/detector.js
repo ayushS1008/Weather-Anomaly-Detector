@@ -222,7 +222,7 @@
     return toCSV([['timestamp', 'station_id', 'station_name', 'temperature', 'humidity', 'wind'], ...dataset.stations.flatMap(s => s.readings.map(r => [new Date(r.timestamp).toISOString(), s.id, s.name, r.temperature, r.humidity, r.wind]))]);
   }
 
-  // Overlay the server's Isolation Forest flags on the deterministic analysis.
+  // Overlay browser Isolation Forest flags on the deterministic analysis.
   // ML findings use the same event shape so review status, filters, dialogs, and
   // report export work without a separate workflow.
   function mergeMl(analysis, ml) {

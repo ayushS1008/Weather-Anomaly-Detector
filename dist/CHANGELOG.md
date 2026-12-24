@@ -1,5 +1,11 @@
 # JavaScript dashboard upgrade
 
+## Final Open-Meteo-only cleanup
+
+- Removed the inactive server-side backend package, its environment example, and all backend-only Python tests from the repository.
+- Removed backend-specific ignore rules, setup instructions, API documentation, and historical server feature notes from the current project documentation.
+- Kept the generic ML merge helper in **detector.js** because it is actively used by the browser Isolation Forest in Open-Meteo mode. The deliverable is now a browser-only application with no server or credential configuration.
+
 ## Browser ML for Open-Meteo
 
 - Added **dist/ml-model.js**, a dependency-free Isolation Forest that trains in the browser for each Open-Meteo location from the latest fetched history.
@@ -9,8 +15,8 @@
 
 ## Open-Meteo-only dashboard UI
 
-- Removed the IMD Live button, automatic `/api/status` probe, offline/setup banners, IMD refresh routing, and all backend-dependent UI state from the dashboard.
-- Removed Isolation Forest overlays, tags, finding details, and detector report column from the frontend. The optional server ML implementation remains isolated under **backend/** and is not loaded by the page.
+- Removed the legacy server-live button, automatic `/api/status` probe, offline/setup banners, server refresh routing, and all backend-dependent UI state from the dashboard.
+- Temporarily removed backend-only ML overlays while separating the frontend; browser ML was added back in the next section.
 - Deleted **dist/live.js**; the small shared busy-state and banner helpers now live in **app.js**. The browser-only dashboard exposes only Demo, CSV, and Open-Meteo Live.
 
 ## Minimal Open-Meteo live mode
@@ -18,16 +24,7 @@
 - Added **dist/openmeteo.js**, the single new file required for a browser-only live weather mode with no backend, API key, or environment configuration.
 - Fetches two prior days of hourly model history and current conditions from Open-Meteo for editable New Delhi, Mumbai, and Pune coordinates, converts readings into the existing timestamp/temperature/humidity/wind schema, and filters future forecast hours.
 - Reuses the existing statistical anomaly detector and review workflow, with a 15-minute in-browser refresh, countdown, manual refresh, partial-location warning, and automatic notifications for new findings.
-- Clearly labels Open-Meteo readings as modelled weather rather than automatic weather station observations. The optional IMD backend remained available separately.
-
-## IMD AWS live monitoring
-
-- Added an optional Flask backend that authenticates with IMD's registered account JWT and IP-bound API key, refreshes short-lived tokens automatically, retries transient failures, and normalizes official AWS/ARG records into the dashboard's timestamp, temperature, humidity, and wind schema.
-- Added SQLite history with deduplicated station observations, per-station connection status, last-success timestamps, and failure details that never delete good readings.
-- Added per-station scikit-learn Isolation Forest scoring over sensor levels, local robust deviations, rates of change, missing-channel indicators, and time-of-day context. ML flags overlay the chart and join the existing review queue as explainable findings.
-- Added IMD Live mode with 15-minute foreground and background refresh, a live connection banner, countdown, manual refresh, partial/total failure handling, last-updated status, and automatic in-app notifications for new anomalies.
-- Preserved demo and CSV modes, existing detector APIs, CSV export/import, local review actions, charts, filters, responsive layout, and dark theme. Reports now include a detector column.
-- Documented static-public-IP deployment, environment variables, unit/timestamp assumptions, API routes, and verification commands.
+- Clearly labels Open-Meteo readings as modelled weather rather than automatic weather station observations.
 
 ## Signal-first visual upgrade
 

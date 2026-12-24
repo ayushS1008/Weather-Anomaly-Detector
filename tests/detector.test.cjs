@@ -91,7 +91,7 @@ test('Isolation Forest flags overlay chart points, findings, and quality counts'
   E.mergeMl(analysis, {
     available: true, trained: true, model: 'IsolationForest', samples: 288,
     flags: [{ stationId: 'AWS-063', timestamp: target.timestamp, metrics: ['temperature'], score: 0.42 }],
-    findings: [{ id: 'imd-live:AWS-063:temperature:ML outlier:' + target.timestamp, stationId: 'AWS-063', stationName: 'Mumbai Coast', metric: 'temperature', type: 'ML outlier', severity: 'high', start: target.timestamp, end: target.timestamp, count: 1, score: 0.42 }]
+    findings: [{ id: 'open-meteo-live:AWS-063:temperature:ML outlier:' + target.timestamp, stationId: 'AWS-063', stationName: 'Mumbai Coast', metric: 'temperature', type: 'ML outlier', severity: 'high', start: target.timestamp, end: target.timestamp, count: 1, score: 0.42 }]
   });
   assert.equal(target.ml, true);
   assert.equal(target.mlScore, 0.42);
